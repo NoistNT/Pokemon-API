@@ -288,6 +288,42 @@ describe('Seeder', () => {
     expect(axios.get).not.toHaveBeenCalled();
   });
 
+  it('caps concurrent PokeAPI type detail fetches during Seeding', async () => {
+    const count = 14;
+    let active = 0;
+    let maxActive = 0;
+
+    vi.mocked(axios.get).mockImplementation(async (url: string) => {
+      if (url === `${BASE_URL}/type`) {
+        return {
+          data: {
+            results: Array.from({ length: count }, (_, index) => ({
+              name: `type${index}`,
+              url: `${BASE_URL}/type/${index}/`,
+            })),
+          },
+        };
+      }
+      const detail = url.match(new RegExp(`^${BASE_URL}/type/(\\d+)/$`));
+      if (detail) {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        active -= 1;
+        return { data: { name: `type${detail[1]}` } };
+      }
+      throw new Error(`Unexpected URL ${url}`);
+    });
+
+    const res = await seedRequest();
+
+    expect(res.status).toBe(201);
+    const list = await request(app.getHttpServer()).get('/type');
+    expect(list.status).toBe(200);
+    expect(list.body).toHaveLength(count);
+    expect(maxActive).toBe(6);
+  });
+
   it('keeps cached Pokemon Type reads valid when Seeding fails', async () => {
     const before = await request(app.getHttpServer()).get('/type');
     expect(before.body[0].url).toBe('https://example.com/old-type/');

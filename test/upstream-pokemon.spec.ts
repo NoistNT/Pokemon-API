@@ -321,6 +321,42 @@ describe('Upstream Pokemon', () => {
     expect(axios.get).toHaveBeenCalledTimes(2);
   });
 
+  it('caps concurrent PokeAPI detail fetches when assembling an Upstream Pokemon list page', async () => {
+    const names = Array.from({ length: 14 }, (_, index) => `mon${index}`);
+    let active = 0;
+    let maxActive = 0;
+
+    vi.mocked(axios.get).mockImplementation(async (url: string) => {
+      if (url === `${BASE_URL}/pokemon?limit=14&offset=0`) {
+        return {
+          data: {
+            count: names.length,
+            next: null,
+            previous: null,
+            results: names.map((name) => ({ name })),
+          },
+        };
+      }
+      const detail = url.match(new RegExp(`^${BASE_URL}/pokemon/(mon\\d+)$`));
+      if (detail) {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        active -= 1;
+        const index = Number(detail[1].slice(3));
+        return { data: { ...rawPikachu, id: index + 1, name: detail[1] } };
+      }
+      throw new Error(`Unexpected URL ${url}`);
+    });
+
+    const res = await request(app.getHttpServer()).get('/pokemon/upstream?limit=14');
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(names.length);
+    expect(res.body.data.map((pokemon: { name: string }) => pokemon.name)).toEqual(names);
+    expect(maxActive).toBe(6);
+  });
+
   it.each(['0', '-1', 'pikachu!', 'bad_name'])(
     'rejects invalid upstream identifier %s with 400 without calling PokeAPI',
     async (idOrName) => {
