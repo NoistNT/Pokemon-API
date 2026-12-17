@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const tscPackage = require.resolve('typescript7/package.json');
+const tscPackage = require.resolve('typescript/package.json');
 const tscBin = path.join(path.dirname(tscPackage), 'bin', 'tsc');
 
 const result = spawnSync(process.execPath, [tscBin, '-p', 'tsconfig.build.json'], {
