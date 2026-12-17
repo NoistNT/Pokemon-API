@@ -82,10 +82,17 @@ describe('Upstream Pokemon', () => {
     vi.restoreAllMocks();
   });
 
-  it('lists Upstream Pokemon as normalized DTOs', async () => {
+  it('lists Upstream Pokemon as normalized DTOs with pagination metadata', async () => {
     vi.mocked(axios.get).mockImplementation(async (url: string) => {
-      if (url === `${BASE_URL}/pokemon?limit=40`) {
-        return { data: { results: [{ name: 'pikachu' }, { name: 'bulbasaur' }] } };
+      if (url === `${BASE_URL}/pokemon?limit=20&offset=0`) {
+        return {
+          data: {
+            count: 2,
+            next: null,
+            previous: null,
+            results: [{ name: 'pikachu' }, { name: 'bulbasaur' }],
+          },
+        };
       }
       if (url === `${BASE_URL}/pokemon/pikachu`) return { data: rawPikachu };
       if (url === `${BASE_URL}/pokemon/bulbasaur`) return { data: rawBulbasaur };
@@ -95,11 +102,68 @@ describe('Upstream Pokemon', () => {
     const res = await request(app.getHttpServer()).get('/pokemon/upstream');
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual([expectedPikachu, expectedBulbasaur]);
-    for (const pokemon of res.body) {
+    expect(res.body).toEqual({
+      data: [expectedPikachu, expectedBulbasaur],
+      total: 2,
+      limit: 20,
+      offset: 0,
+    });
+    for (const pokemon of res.body.data) {
       expect(pokemon).not.toHaveProperty('_id');
       expect(pokemon).not.toHaveProperty('__v');
     }
+  });
+
+  it('passes limit and offset to PokeAPI and returns its total count', async () => {
+    vi.mocked(axios.get).mockImplementation(async (url: string) => {
+      if (url === `${BASE_URL}/pokemon?limit=2&offset=5`) {
+        return {
+          data: {
+            count: 1302,
+            next: 'https://pokeapi.co/api/v2/pokemon?limit=2&offset=7',
+            previous: 'https://pokeapi.co/api/v2/pokemon?limit=2&offset=3',
+            results: [{ name: 'pikachu' }, { name: 'bulbasaur' }],
+          },
+        };
+      }
+      if (url === `${BASE_URL}/pokemon/pikachu`) return { data: rawPikachu };
+      if (url === `${BASE_URL}/pokemon/bulbasaur`) return { data: rawBulbasaur };
+      throw new Error(`Unexpected URL ${url}`);
+    });
+
+    const res = await request(app.getHttpServer()).get('/pokemon/upstream?limit=2&offset=5');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      data: [expectedPikachu, expectedBulbasaur],
+      total: 1302,
+      limit: 2,
+      offset: 5,
+    });
+  });
+
+  it.each([
+    ['zero limit', 'limit=0'],
+    ['fractional limit', 'limit=1.5'],
+    ['non-numeric limit', 'limit=abc'],
+    ['empty limit', 'limit='],
+    ['over max limit', 'limit=101'],
+    ['repeated limit', 'limit=1&limit=2'],
+    ['negative offset', 'offset=-1'],
+    ['non-numeric offset', 'offset=abc'],
+  ])('rejects %s with 400 without calling PokeAPI', async (_label, query) => {
+    const res = await request(app.getHttpServer()).get(`/pokemon/upstream?${query}`);
+
+    expect(res.status).toBe(400);
+    expect(axios.get).not.toHaveBeenCalled();
+  });
+
+  it('maps malformed PokeAPI list payloads to 502', async () => {
+    vi.mocked(axios.get).mockResolvedValue({ data: { results: [{ name: 'pikachu' }] } });
+
+    const res = await request(app.getHttpServer()).get('/pokemon/upstream');
+
+    expect(res.status).toBe(502);
   });
 
   it('finds an Upstream Pokemon by numeric PokeAPI id', async () => {

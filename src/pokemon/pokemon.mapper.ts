@@ -21,6 +21,13 @@ export interface PokemonResponseDto {
   userCreated: boolean;
 }
 
+export interface PaginatedPokemonResponse {
+  data: PokemonResponseDto[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
 export interface PokemonTypeRecord {
   _id: Types.ObjectId;
   name: string;

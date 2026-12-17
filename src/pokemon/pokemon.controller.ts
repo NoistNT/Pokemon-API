@@ -1,6 +1,22 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ZodValidationPipe } from '../lib/zod.pipe';
-import { objectIdSchema, pokemonIdOrNameSchema } from '../lib/validation';
+import {
+  objectIdSchema,
+  paginationQuerySchema,
+  PaginationQuery,
+  pokemonIdOrNameSchema,
+} from '../lib/validation';
 import { CreatePokemonDto, createPokemonSchema } from './dto/create-pokemon.dto';
 import { UpdatePokemonDto, updatePokemonSchema } from './dto/update-pokemon.dto';
 import { PokemonService } from './pokemon.service';
@@ -16,8 +32,8 @@ export class PokemonController {
   }
 
   @Get()
-  findAll() {
-    return this.pokemonService.findAll();
+  findAll(@Query(new ZodValidationPipe(paginationQuerySchema)) query: PaginationQuery) {
+    return this.pokemonService.findAll(query);
   }
 
   @Get('name/:name')
@@ -26,8 +42,8 @@ export class PokemonController {
   }
 
   @Get('upstream')
-  findAllUpstream() {
-    return this.pokemonService.findAllUpstream();
+  findAllUpstream(@Query(new ZodValidationPipe(paginationQuerySchema)) query: PaginationQuery) {
+    return this.pokemonService.findAllUpstream(query);
   }
 
   @Get('upstream/:idOrName')
