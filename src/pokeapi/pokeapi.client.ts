@@ -2,7 +2,7 @@ import { BadGatewayException, Injectable, NotFoundException } from '@nestjs/comm
 import axios from 'axios';
 import { z } from 'zod';
 import { DEFAULT_POKEMON_LIMIT, POKEAPI_REQUEST_TIMEOUT_MS } from '../lib/constants';
-import { isValidUrlForApi } from '../lib/utils';
+import { getConfiguredBaseUrl, isValidUrlForApi } from '../lib/utils';
 import { mapPokeApiPokemon, UpstreamDataError, UpstreamPokemon } from './pokeapi.mapper';
 
 const pokeApiListSchema = z.object({
@@ -24,15 +24,23 @@ const pokeApiTypeDetailSchema = z.object({
   name: z.string().min(1),
 });
 
+function parseOrFail<T>(schema: z.ZodType<T>, data: unknown): T {
+  const parsed = schema.safeParse(data);
+  if (!parsed.success) {
+    throw new BadGatewayException('Malformed PokeAPI response');
+  }
+  return parsed.data;
+}
+
 @Injectable()
 export class PokeApiClient {
   private buildUrl(path: string, params?: Record<string, string | number>): string {
-    const base = process.env.BASE_URL;
+    const base = getConfiguredBaseUrl();
     if (!base) {
-      throw new BadGatewayException('PokeAPI base URL is not configured');
+      throw new BadGatewayException('PokeAPI base URL is not configured or invalid');
     }
 
-    const url = new URL(base);
+    const url = new URL(base.href);
     url.pathname = `${url.pathname.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`;
     if (params) {
       for (const [key, value] of Object.entries(params)) {
@@ -53,19 +61,15 @@ export class PokeApiClient {
       });
       return response.data;
     } catch (error) {
-      if (error instanceof BadGatewayException) throw error;
-      if (axios.isAxiosError(error)) {
-        if (error.response?.status === 404) {
-          throw new NotFoundException('Resource not found in PokeAPI');
-        }
-        throw new BadGatewayException('PokeAPI request failed');
+      if (axios.isAxiosError(error) && error.response?.status === 404) {
+        throw new NotFoundException('Resource not found in PokeAPI');
       }
       throw new BadGatewayException('PokeAPI request failed');
     }
   }
 
-  async fetchPokemon(idOrName: string | number): Promise<UpstreamPokemon> {
-    const normalized = String(idOrName).trim().toLowerCase();
+  async fetchPokemon(idOrName: string): Promise<UpstreamPokemon> {
+    const normalized = idOrName.trim().toLowerCase();
     const data = await this.getJson(
       this.buildUrl(`pokemon/${encodeURIComponent(normalized)}`),
     );
@@ -80,32 +84,21 @@ export class PokeApiClient {
     }
   }
 
-  async fetchPokemonList(limit: number = DEFAULT_POKEMON_LIMIT): Promise<UpstreamPokemon[]> {
-    const data = await this.getJson(this.buildUrl('pokemon', { limit }));
-    const parsed = pokeApiListSchema.safeParse(data);
-    if (!parsed.success) {
-      throw new BadGatewayException('Malformed PokeAPI response');
-    }
-
-    return Promise.all(parsed.data.results.map((result) => this.fetchPokemon(result.name)));
+  async fetchPokemonList(): Promise<UpstreamPokemon[]> {
+    const data = await this.getJson(this.buildUrl('pokemon', { limit: DEFAULT_POKEMON_LIMIT }));
+    const list = parseOrFail(pokeApiListSchema, data);
+    return Promise.all(list.results.map((result) => this.fetchPokemon(result.name)));
   }
 
   async fetchTypes(): Promise<{ name: string; url: string }[]> {
     const listData = await this.getJson(this.buildUrl('type'));
-    const parsedList = pokeApiTypeListSchema.safeParse(listData);
-    if (!parsedList.success) {
-      throw new BadGatewayException('Malformed PokeAPI response');
-    }
+    const list = parseOrFail(pokeApiTypeListSchema, listData);
 
     return Promise.all(
-      parsedList.data.results.map(async (type) => {
+      list.results.map(async (type) => {
         const detailData = await this.getJson(type.url);
-        const parsedDetail = pokeApiTypeDetailSchema.safeParse(detailData);
-        if (!parsedDetail.success) {
-          throw new BadGatewayException('Malformed PokeAPI response');
-        }
-
-        const name = parsedDetail.data.name.trim().toLowerCase();
+        const detail = parseOrFail(pokeApiTypeDetailSchema, detailData);
+        const name = detail.name.trim().toLowerCase();
         if (!name) throw new BadGatewayException('Malformed PokeAPI response');
         return { name, url: type.url.trim() };
       }),

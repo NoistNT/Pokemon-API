@@ -21,8 +21,8 @@ This API provides comprehensive access to Pokémon data:
 
 - **Fetch Pokémon**: List all, by ID, or by name
 - **Manage Pokémon**: Create, update, and delete Pokémon entries
-- **Types**: Query all Pokémon types
-- **Seeding**: Populate the database with types from PokeAPI
+- **Pokemon Types**: Query all Pokemon Types
+- **Seeding**: Populate the database with Pokemon Types from PokeAPI
 
 ### Endpoints
 
@@ -36,9 +36,9 @@ This API provides comprehensive access to Pokémon data:
 | POST   | `/pokemon`                    | Create a new local Pokemon                    |
 | PATCH  | `/pokemon/:id`                | Update a local Pokemon                        |
 | DELETE | `/pokemon/:id`                | Delete a local Pokemon                        |
-| GET    | `/type`                       | List all types                                |
-| GET    | `/type/:id`                   | Get type by MongoDB id                        |
-| POST   | `/seeder`                     | Seed types from PokeAPI                       |
+| GET    | `/type`                       | List all Pokemon Types                        |
+| GET    | `/type/:id`                   | Get Pokemon Type by MongoDB id                |
+| POST   | `/seeder`                     | Seed Pokemon Types from PokeAPI               |
 
 ### Tech Stack
 

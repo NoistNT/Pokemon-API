@@ -3,19 +3,30 @@ import { getModelToken, MongooseModule } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import axios from 'axios';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SeederModule } from '../src/seeder/seeder.module';
 import { TypeModule } from '../src/type/type.module';
+import { BASE_URL } from './fixtures/pokeapi.fixtures';
 
-const BASE_URL = 'https://pokeapi.co/api/v2';
 const API_KEY = 'seeder-test-key';
+
+interface StoredType {
+  name: string;
+  url: string;
+}
+
+interface StoredPokemon {
+  name: string;
+  types: Types.ObjectId[];
+}
 
 describe('Seeder', () => {
   let app: INestApplication;
   let mongo: MongoMemoryReplSet;
-  let typeModel: Model<unknown>;
+  let typeModel: Model<StoredType>;
+  let pokemonModel: Model<StoredPokemon>;
   const originalBaseUrl = process.env.BASE_URL;
   const originalSeederKey = process.env.SEEDER_API_KEY;
 
@@ -53,6 +64,7 @@ describe('Seeder', () => {
     app = moduleRef.createNestApplication();
     await app.init();
     typeModel = app.get(getModelToken('Type'));
+    pokemonModel = app.get(getModelToken('Pokemon'));
   });
 
   afterAll(async () => {
@@ -65,6 +77,7 @@ describe('Seeder', () => {
   });
 
   beforeEach(async () => {
+    await pokemonModel.deleteMany({});
     await typeModel.deleteMany({});
     await typeModel.insertMany([
       { name: 'old', url: 'https://example.com/old-type/' },
@@ -77,7 +90,7 @@ describe('Seeder', () => {
   });
 
   describe('authorization', () => {
-    it('rejects a missing API key with 403 and leaves types untouched', async () => {
+    it('rejects a missing API key with 403 and leaves Pokemon Types untouched', async () => {
       const res = await seedRequest(null);
 
       expect(res.status).toBe(403);
@@ -87,7 +100,7 @@ describe('Seeder', () => {
       expect(list.body[0].name).toBe('old');
     });
 
-    it('rejects a wrong API key with 403 and leaves types untouched', async () => {
+    it('rejects a wrong API key with 403 and leaves Pokemon Types untouched', async () => {
       const res = await seedRequest('wrong-key');
 
       expect(res.status).toBe(403);
@@ -120,7 +133,7 @@ describe('Seeder', () => {
     expect(res.status).toBe(201);
     expect(res.body).toEqual({
       status: 201,
-      message: 'Pokemon types seeded successfully',
+      message: 'Pokemon Types seeded successfully',
     });
     const list = await request(app.getHttpServer()).get('/type');
     expect(list.status).toBe(200);
@@ -145,7 +158,45 @@ describe('Seeder', () => {
     expect(list.body.map((type: { name: string }) => type.name).sort()).toEqual(['fire', 'water']);
   });
 
-  it('rejects malformed upstream type data with 502 before writing', async () => {
+  it('preserves Pokemon Type ids referenced by Local Pokemon across reseeding', async () => {
+    const fire = await typeModel.create({
+      name: 'fire',
+      url: `${BASE_URL}/type/old-fire/`,
+    });
+    const fireId = fire._id.toString();
+    const pokemon = await pokemonModel.create({ name: 'charmander', types: [fire._id] });
+    mockTypeApi();
+
+    const res = await seedRequest();
+
+    expect(res.status).toBe(201);
+    const list = await request(app.getHttpServer()).get('/type');
+    expect(list.body).toHaveLength(2);
+    expect(list.body).toEqual(
+      expect.arrayContaining([
+        { id: fireId, name: 'fire', url: `${BASE_URL}/type/10/` },
+        { id: expect.any(String), name: 'water', url: `${BASE_URL}/type/11/` },
+      ]),
+    );
+    const stored = await pokemonModel.findById(pokemon._id).lean().exec();
+    expect(stored?.types.map((id) => id.toString())).toEqual([fireId]);
+  });
+
+  it('refuses to remove a Pokemon Type referenced by a Local Pokemon', async () => {
+    const old = await typeModel.findOne({ name: 'old' }).lean().exec();
+    expect(old).not.toBeNull();
+    await pokemonModel.create({ name: 'charmander', types: [old!._id] });
+    mockTypeApi();
+
+    const res = await seedRequest();
+
+    expect(res.status).toBe(409);
+    const list = await request(app.getHttpServer()).get('/type');
+    expect(list.body).toHaveLength(1);
+    expect(list.body[0]).toMatchObject({ id: old!._id.toString(), name: 'old' });
+  });
+
+  it('rejects malformed PokeAPI Pokemon Type data with 502 before writing', async () => {
     vi.mocked(axios.get).mockImplementation(async (url: string) => {
       if (url === `${BASE_URL}/type`) {
         return {

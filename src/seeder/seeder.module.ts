@@ -1,3 +1,4 @@
+import { PokemonSchema } from '../schemas/pokemon.schema';
 import { TypeSchema } from '../schemas/type.schema';
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -8,7 +9,10 @@ import { SeederService } from './seeder.service';
 @Module({
   imports: [
     PokeApiModule,
-    MongooseModule.forFeature([{ name: 'Type', schema: TypeSchema }]),
+    MongooseModule.forFeature([
+      { name: 'Type', schema: TypeSchema },
+      { name: 'Pokemon', schema: PokemonSchema },
+    ]),
   ],
   controllers: [SeederController],
   providers: [SeederService],

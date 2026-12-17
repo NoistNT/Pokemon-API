@@ -1,8 +1,8 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { handleError } from '../lib/utils';
-import { objectIdSchema } from '../lib/validation';
+import { assertObjectId } from '../lib/validation';
 import { Type } from '../schemas/type.schema';
 import { TypeRecord, TypeResponseDto, toTypeResponse } from './type.mapper';
 
@@ -19,25 +19,23 @@ export class TypeService {
         .exec()) as unknown as TypeRecord[];
       return types.map(toTypeResponse);
     } catch (error) {
-      return handleError(error, 'Failed to retrieve Pokemon types list from the database');
+      return handleError(error, 'Failed to retrieve Pokemon Types from the database');
     }
   }
 
   async findOne(id: string): Promise<TypeResponseDto> {
     try {
-      if (!objectIdSchema.safeParse(id).success) {
-        throw new BadRequestException('Invalid Type ID provided');
-      }
+      assertObjectId(id, 'Pokemon Type');
 
       const type = await this.typeModel
         .findById(id)
         .select('_id name url')
         .lean()
         .exec();
-      if (!type) throw new NotFoundException('Type not found');
+      if (!type) throw new NotFoundException('Pokemon Type not found');
       return toTypeResponse(type as unknown as TypeRecord);
     } catch (error) {
-      return handleError(error, 'Failed to retrieve type from the database');
+      return handleError(error, 'Failed to retrieve Pokemon Type from the database');
     }
   }
 }

@@ -21,16 +21,14 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
   }
 
   const baseUrl = String(config.BASE_URL).trim();
+  let parsedBaseUrl: URL;
   try {
-    const parsedBaseUrl = new URL(baseUrl);
-    if (!['http:', 'https:'].includes(parsedBaseUrl.protocol)) {
-      throw new Error('BASE_URL must use http or https');
-    }
-  } catch (error) {
-    if (error instanceof Error && error.message === 'BASE_URL must use http or https') {
-      throw error;
-    }
+    parsedBaseUrl = new URL(baseUrl);
+  } catch {
     throw new Error('BASE_URL must be a valid http or https URL');
+  }
+  if (!['http:', 'https:'].includes(parsedBaseUrl.protocol)) {
+    throw new Error('BASE_URL must use http or https');
   }
 
   const totalPokemonsRaw = String(config.TOTAL_POKEMONS).trim();

@@ -53,42 +53,4 @@ export class Pokemon {
   types!: Types.ObjectId[];
 }
 
-export interface PokemonResponse {
-  results: { name: string }[];
-}
-
-export interface PokemonApiResponse {
-  id: number;
-  name: string;
-  sprites: {
-    front_default: string;
-    other: { home: { front_default: string } };
-  };
-  stats: [];
-  types: [{ type: { name: string } }];
-  height: number;
-  weight: number;
-}
-
-export interface PokemonApi {
-  id: number;
-  name: string;
-  sprites: {
-    front_default: string;
-    other: {
-      home: {
-        front_default: string;
-      };
-    };
-  };
-  stats: {
-    base_stat: number;
-  }[];
-  types: {
-    type: {
-      name: string;
-    };
-  }[];
-}
-
 export const PokemonSchema = SchemaFactory.createForClass(Pokemon);

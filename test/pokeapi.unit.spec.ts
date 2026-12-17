@@ -1,29 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mapPokeApiPokemon, UpstreamDataError } from '../src/pokeapi/pokeapi.mapper';
 import { isValidUrlForApi } from '../src/lib/utils';
+import { BASE_URL, createRawPikachu } from './fixtures/pokeapi.fixtures';
 
-const rawPikachu = () => ({
-  id: 25,
-  name: 'pikachu',
-  sprites: {
-    front_default: 'https://raw.githubusercontent.com/front.png',
-    other: { home: { front_default: 'https://raw.githubusercontent.com/home.png' } },
-  },
-  stats: [
-    { base_stat: 35, stat: { name: 'hp' } },
-    { base_stat: 55, stat: { name: 'attack' } },
-    { base_stat: 40, stat: { name: 'defense' } },
-    { base_stat: 90, stat: { name: 'speed' } },
-    { base_stat: 50, stat: { name: 'special-attack' } },
-  ],
-  types: [{ type: { name: 'electric' } }],
-  height: 4,
-  weight: 60,
-});
+type RawPokeApiPokemon = ReturnType<typeof createRawPikachu>;
 
 describe('mapPokeApiPokemon', () => {
   it('maps a PokeAPI Pokemon payload to the domain model', () => {
-    expect(mapPokeApiPokemon(rawPikachu())).toEqual({
+    expect(mapPokeApiPokemon(createRawPikachu())).toEqual({
       pokeapiId: 25,
       name: 'pikachu',
       image: 'https://raw.githubusercontent.com/home.png',
@@ -38,27 +22,27 @@ describe('mapPokeApiPokemon', () => {
   });
 
   it('falls back to front_default when the home sprite is missing', () => {
-    const payload = rawPikachu();
+    const payload = createRawPikachu();
     payload.sprites.other.home.front_default = null as unknown as string;
 
     expect(mapPokeApiPokemon(payload).image).toBe('https://raw.githubusercontent.com/front.png');
   });
 
   it.each([
-    ['missing id', (p: ReturnType<typeof rawPikachu>) => ({ ...p, id: undefined })],
-    ['missing name', (p: ReturnType<typeof rawPikachu>) => ({ ...p, name: '' })],
-    ['missing sprites', (p: ReturnType<typeof rawPikachu>) => ({ ...p, sprites: undefined })],
-    ['missing type data', (p: ReturnType<typeof rawPikachu>) => ({ ...p, types: [] })],
+    ['missing id', (p: RawPokeApiPokemon) => ({ ...p, id: undefined })],
+    ['missing name', (p: RawPokeApiPokemon) => ({ ...p, name: '' })],
+    ['missing sprites', (p: RawPokeApiPokemon) => ({ ...p, sprites: undefined })],
+    ['missing Pokemon Type data', (p: RawPokeApiPokemon) => ({ ...p, types: [] })],
     [
       'missing required stat',
-      (p: ReturnType<typeof rawPikachu>) => ({
+      (p: RawPokeApiPokemon) => ({
         ...p,
         stats: p.stats.filter((stat) => stat.stat.name !== 'speed'),
       }),
     ],
     [
       'invalid stat value',
-      (p: ReturnType<typeof rawPikachu>) => ({
+      (p: RawPokeApiPokemon) => ({
         ...p,
         stats: p.stats.map((stat) =>
           stat.stat.name === 'attack' ? { ...stat, base_stat: 0 } : stat,
@@ -66,7 +50,7 @@ describe('mapPokeApiPokemon', () => {
       }),
     ],
   ])('rejects malformed payload: %s', (_label, mutate) => {
-    expect(() => mapPokeApiPokemon(mutate(rawPikachu()))).toThrow(UpstreamDataError);
+    expect(() => mapPokeApiPokemon(mutate(createRawPikachu()))).toThrow(UpstreamDataError);
   });
 });
 
@@ -74,7 +58,7 @@ describe('isValidUrlForApi', () => {
   const originalBaseUrl = process.env.BASE_URL;
 
   beforeAll(() => {
-    process.env.BASE_URL = 'https://pokeapi.co/api/v2';
+    process.env.BASE_URL = BASE_URL;
   });
 
   afterAll(() => {
