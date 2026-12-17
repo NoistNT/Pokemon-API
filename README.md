@@ -21,22 +21,24 @@ This API provides comprehensive access to Pokémon data:
 
 - **Fetch Pokémon**: List all, by ID, or by name
 - **Manage Pokémon**: Create, update, and delete Pokémon entries
-- **Types**: Query all Pokémon types
-- **Seeding**: Populate the database with types from PokeAPI
+- **Pokemon Types**: Query all Pokemon Types
+- **Seeding**: Populate the database with Pokemon Types from PokeAPI
 
 ### Endpoints
 
-| Method | Endpoint              | Description             |
-| ------ | --------------------- | ----------------------- |
-| GET    | `/pokemon`            | List all Pokémon        |
-| GET    | `/pokemon/:id`        | Get Pokémon by ID       |
-| GET    | `/pokemon/name/:name` | Get Pokémon by name     |
-| POST   | `/pokemon`            | Create a new Pokémon    |
-| PATCH  | `/pokemon/:id`        | Update a Pokémon        |
-| DELETE | `/pokemon/:id`        | Delete a Pokémon        |
-| GET    | `/type`               | List all types          |
-| GET    | `/type/:id`           | Get type by ID          |
-| POST   | `/seeder`             | Seed types from PokeAPI |
+| Method | Endpoint                      | Description                                   |
+| ------ | ----------------------------- | --------------------------------------------- |
+| GET    | `/pokemon`                    | List local Pokemon                            |
+| GET    | `/pokemon/:id`                | Get local Pokemon by MongoDB id               |
+| GET    | `/pokemon/name/:name`         | Get local Pokemon by name                     |
+| GET    | `/pokemon/upstream`           | List upstream Pokemon from PokeAPI            |
+| GET    | `/pokemon/upstream/:idOrName` | Get upstream Pokemon by PokeAPI id or name    |
+| POST   | `/pokemon`                    | Create a new local Pokemon                    |
+| PATCH  | `/pokemon/:id`                | Update a local Pokemon                        |
+| DELETE | `/pokemon/:id`                | Delete a local Pokemon                        |
+| GET    | `/type`                       | List all Pokemon Types                        |
+| GET    | `/type/:id`                   | Get Pokemon Type by MongoDB id                |
+| POST   | `/seeder`                     | Seed Pokemon Types from PokeAPI               |
 
 ### Tech Stack
 
@@ -72,7 +74,7 @@ pnpm install
 
 ### Environment Variables
 
-Create a `.env` file:
+Create a `.env` file (see `.env.example`):
 
 ```env
 MONGODB_URI=your_mongodb_connection_string
@@ -82,6 +84,10 @@ SEEDER_API_KEY=your_secure_api_key
 TOTAL_POKEMONS=1281
 PORT=3000
 ```
+
+`MONGODB_URI`, `BASE_URL`, `TOTAL_POKEMONS`, and `SEEDER_API_KEY` are required and validated at startup. `BASE_URL` must be an http(s) URL, and `TOTAL_POKEMONS` must be a positive integer.
+
+Seeding uses a MongoDB transaction, so `MONGODB_URI` must point at a replica-set-capable deployment (MongoDB Atlas or a self-hosted replica set). Standalone MongoDB cannot run the seeder.
 
 ### Running the Server
 

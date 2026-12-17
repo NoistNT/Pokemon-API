@@ -21,8 +21,4 @@ export const createTypeSchema = z.object({
   url: z.string().url().trim(),
 });
 
-export interface TypeApiResponse {
-  results: Type[];
-}
-
 export const TypeSchema = SchemaFactory.createForClass(Type);
