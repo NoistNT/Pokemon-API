@@ -58,7 +58,7 @@ describe('Rate limiting', () => {
     }
   });
 
-  it('applies the global limit to routes without an override and sets rate-limit headers', async () => {
+  it('shares one global limit per IP across routes without an override', async () => {
     const ip = '198.51.100.10';
     const first = await req.get('/', ip);
 
@@ -67,47 +67,36 @@ describe('Rate limiting', () => {
     expect(first.headers['x-ratelimit-remaining']).toBe('4');
     expect(first.headers['x-ratelimit-reset']).toBeDefined();
 
-    for (let i = 0; i < 4; i += 1) {
-      expect((await req.get('/', ip)).status).toBe(200);
-    }
+    expect((await req.get('/', ip)).status).toBe(200);
+    expect((await req.get('/type/not-an-object-id', ip)).status).toBe(400);
+    expect((await req.get('/type/not-an-object-id', ip)).status).toBe(400);
+    expect((await req.get('/', ip)).status).toBe(200);
 
-    const blocked = await req.get('/', ip);
+    const blocked = await req.get('/type/not-an-object-id', ip);
 
     expect(blocked.status).toBe(429);
     expect(blocked.headers['retry-after']).toBeDefined();
   });
 
-  it('replaces the global limit with the write limit on write routes', async () => {
+  it('replaces the global limit with one shared write budget across write routes', async () => {
     const ip = '198.51.100.11';
     const first = await req.post('/pokemon', ip).send({});
     expect(first.status).toBe(400);
     expect(first.headers['x-ratelimit-limit']).toBe('2');
 
-    expect((await req.post('/pokemon', ip).send({})).status).toBe(400);
-    expect((await req.post('/pokemon', ip).send({})).status).toBe(429);
+    expect((await req.patch('/pokemon/0', ip).send({})).status).toBe(400);
+    expect((await req.delete('/pokemon/0', ip)).status).toBe(429);
   });
 
-  it('applies the write limit to PATCH and DELETE Pokemon routes', async () => {
-    const patchIp = '198.51.100.16';
-    expect((await req.patch('/pokemon/0', patchIp).send({})).status).toBe(400);
-    expect((await req.patch('/pokemon/0', patchIp).send({})).status).toBe(400);
-    expect((await req.patch('/pokemon/0', patchIp).send({})).status).toBe(429);
-
-    const deleteIp = '198.51.100.17';
-    expect((await req.delete('/pokemon/0', deleteIp)).status).toBe(400);
-    expect((await req.delete('/pokemon/0', deleteIp)).status).toBe(400);
-    expect((await req.delete('/pokemon/0', deleteIp)).status).toBe(429);
-  });
-
-  it('replaces the global limit with the upstream limit on Upstream Pokemon routes', async () => {
+  it('replaces the global limit with one shared upstream budget across Upstream Pokemon routes', async () => {
     const ip = '198.51.100.12';
     const first = await req.get('/pokemon/upstream/0', ip);
     expect(first.status).toBe(400);
     expect(first.headers['x-ratelimit-limit']).toBe('3');
 
+    expect((await req.get('/pokemon/upstream?limit=0', ip)).status).toBe(400);
     expect((await req.get('/pokemon/upstream/0', ip)).status).toBe(400);
-    expect((await req.get('/pokemon/upstream/0', ip)).status).toBe(400);
-    expect((await req.get('/pokemon/upstream/0', ip)).status).toBe(429);
+    expect((await req.get('/pokemon/upstream?limit=0', ip)).status).toBe(429);
   });
 
   it('replaces the global limit with the seeder limit on POST /seeder', async () => {

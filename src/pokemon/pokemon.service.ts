@@ -154,7 +154,7 @@ export class PokemonService {
 
   async findAllUpstream({ limit, offset }: PaginationQuery): Promise<PaginatedPokemonResponse> {
     try {
-      const { count, pokemon } = await this.pokeApiClient.fetchPokemonList(limit, offset);
+      const { count, pokemon } = await this.pokeApiClient.fetchPokemonList({ limit, offset });
       return {
         data: pokemon.map(toUpstreamPokemonResponse),
         total: count,

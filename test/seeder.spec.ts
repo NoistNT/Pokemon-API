@@ -288,7 +288,24 @@ describe('Seeder', () => {
     expect(axios.get).not.toHaveBeenCalled();
   });
 
-  it('caps concurrent PokeAPI type detail fetches during Seeding', async () => {
+  it('keeps cached Pokemon Type reads valid when Seeding rolls back', async () => {
+    const before = await request(app.getHttpServer()).get('/type');
+    expect(before.body[0].url).toBe('https://example.com/old-type/');
+    await typeModel.updateMany({ name: 'old' }, { $set: { url: 'https://example.com/changed/' } });
+    const old = await typeModel.findOne({ name: 'old' }).lean().exec();
+    await pokemonModel.create({ name: 'charmander', types: [old!._id] });
+    mockTypeApi();
+
+    const res = await seedRequest();
+
+    expect(res.status).toBe(409);
+    const after = await request(app.getHttpServer()).get('/type');
+    expect(after.status).toBe(200);
+    expect(after.body).toEqual(before.body);
+    expect(after.body[0].url).toBe('https://example.com/old-type/');
+  });
+
+  it('caps concurrent PokeAPI Pokemon Type detail fetches during Seeding', async () => {
     const count = 14;
     let active = 0;
     let maxActive = 0;

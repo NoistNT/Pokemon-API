@@ -11,7 +11,7 @@ const validConfig = () => ({
 
 describe('validateEnv', () => {
   it('accepts a valid environment and returns normalized config', () => {
-    const result = validateEnv({ ...validConfig(), CORS_ORIGIN: '  https://pokewiki.example.com  ' });
+    const result = validateEnv({ ...validConfig(), CORS_ORIGIN: '  HTTPS://PokeWiki.Example.com:443/  ' });
 
     expect(result).toMatchObject({
       MONGODB_URI: 'mongodb://localhost:27017/pokemon',

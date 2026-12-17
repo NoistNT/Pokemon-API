@@ -36,7 +36,7 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
   }
 
   const baseUrl = validateHttpUrl('BASE_URL', config.BASE_URL);
-  const corsOrigin = validateHttpUrl('CORS_ORIGIN', config.CORS_ORIGIN);
+  const corsOrigin = new URL(validateHttpUrl('CORS_ORIGIN', config.CORS_ORIGIN)).origin;
 
   const totalPokemonsRaw = String(config.TOTAL_POKEMONS).trim();
   if (!/^[1-9]\d*$/.test(totalPokemonsRaw) || !Number.isSafeInteger(Number(totalPokemonsRaw))) {

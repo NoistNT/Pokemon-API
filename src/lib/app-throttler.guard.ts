@@ -25,6 +25,12 @@ export class AppThrottlerGuard extends ThrottlerGuard {
     const scope = getRateLimitScope(request.context);
     const limit = this.rateLimitConfig[scope];
     const ttl = this.rateLimitConfig.ttl;
-    return super.handleRequest({ ...request, limit, ttl, blockDuration: ttl });
+    return super.handleRequest({
+      ...request,
+      limit,
+      ttl,
+      blockDuration: ttl,
+      generateKey: (_context, tracker, name) => `${name}:${scope}:${tracker}`,
+    });
   }
 }

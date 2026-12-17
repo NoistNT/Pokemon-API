@@ -10,6 +10,7 @@ import { RATE_LIMIT_CONFIG, RateLimitConfig } from '../src/lib/rate-limit';
 import { BASE_URL } from './fixtures/pokeapi.fixtures';
 
 const CORS_ORIGIN = 'https://pokewiki.example.com';
+const ENV_CORS_ORIGIN = '  HTTPS://PokeWiki.Example.com:443/  ';
 
 const UNTHROTTLED_RATE_LIMITS: RateLimitConfig = {
   ttl: 60_000,
@@ -31,7 +32,7 @@ describe('HTTP hardening', () => {
     mongo = await MongoMemoryServer.create();
     process.env.MONGODB_URI = mongo.getUri();
     process.env.BASE_URL = BASE_URL;
-    process.env.CORS_ORIGIN = CORS_ORIGIN;
+    process.env.CORS_ORIGIN = ENV_CORS_ORIGIN;
     process.env.TOTAL_POKEMONS = '1281';
     process.env.SEEDER_API_KEY = 'http-hardening-test-key';
 

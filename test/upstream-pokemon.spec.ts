@@ -321,6 +321,24 @@ describe('Upstream Pokemon', () => {
     expect(axios.get).toHaveBeenCalledTimes(2);
   });
 
+  it('refetches Upstream Pokemon list pages after cache TTL expiry', async () => {
+    vi.mocked(axios.get).mockImplementation(async (url: string) => {
+      if (url === `${BASE_URL}/pokemon?limit=20&offset=0`) {
+        return { data: { count: 0, next: null, previous: null, results: [] } };
+      }
+      throw new Error(`Unexpected URL ${url}`);
+    });
+
+    const first = await request(app.getHttpServer()).get('/pokemon/upstream');
+    expect(first.status).toBe(200);
+    expect(first.body).toEqual({ data: [], total: 0, limit: 20, offset: 0 });
+
+    await new Promise((resolve) => setTimeout(resolve, TEST_CACHE_TTL_MS + 100));
+    const second = await request(app.getHttpServer()).get('/pokemon/upstream');
+    expect(second.status).toBe(200);
+    expect(axios.get).toHaveBeenCalledTimes(2);
+  });
+
   it('caps concurrent PokeAPI detail fetches when assembling an Upstream Pokemon list page', async () => {
     const names = Array.from({ length: 14 }, (_, index) => `mon${index}`);
     let active = 0;

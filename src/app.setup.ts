@@ -6,7 +6,8 @@ export function configureApp(app: NestExpressApplication): void {
   app.set('trust proxy', 1);
   app.use(helmet());
   app.use(compression());
-  const corsOrigin = process.env.CORS_ORIGIN?.trim();
+  const rawCorsOrigin = process.env.CORS_ORIGIN?.trim();
+  const corsOrigin = rawCorsOrigin ? new URL(rawCorsOrigin).origin : undefined;
   app.enableCors({
     origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
       callback(null, Boolean(origin) && origin === corsOrigin);

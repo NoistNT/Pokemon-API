@@ -5,3 +5,9 @@ export interface PokeApiCacheTtl {
   detail: number;
   list: number;
 }
+
+export const upstreamPokemonCacheKey = (normalizedLookup: string): string =>
+  `pokeapi:pokemon:${normalizedLookup}`;
+
+export const upstreamPokemonListCacheKey = (limit: number, offset: number): string =>
+  `pokeapi:pokemon-list:${limit}:${offset}`;

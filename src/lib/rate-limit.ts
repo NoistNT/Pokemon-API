@@ -1,4 +1,11 @@
 import { ExecutionContext } from '@nestjs/common';
+import {
+  GLOBAL_RATE_LIMIT,
+  RATE_LIMIT_TTL_MS,
+  SEEDER_RATE_LIMIT,
+  UPSTREAM_RATE_LIMIT,
+  WRITE_RATE_LIMIT,
+} from './constants';
 
 export type RateLimitScope = 'global' | 'write' | 'upstream' | 'seeder';
 
@@ -10,9 +17,17 @@ export interface RateLimitConfig {
   seeder: number;
 }
 
+export const DEFAULT_RATE_LIMIT_CONFIG: RateLimitConfig = {
+  ttl: RATE_LIMIT_TTL_MS,
+  global: GLOBAL_RATE_LIMIT,
+  write: WRITE_RATE_LIMIT,
+  upstream: UPSTREAM_RATE_LIMIT,
+  seeder: SEEDER_RATE_LIMIT,
+};
+
 export const RATE_LIMIT_CONFIG = Symbol('RATE_LIMIT_CONFIG');
 
-const RATE_LIMIT_SCOPE_KEY = 'rateLimitScope';
+const RATE_LIMIT_SCOPE_KEY = Symbol('RATE_LIMIT_SCOPE');
 
 export const RateLimit = (scope: RateLimitScope): MethodDecorator => {
   return (_target, _propertyKey, descriptor) => {
@@ -24,9 +39,7 @@ export const RateLimit = (scope: RateLimitScope): MethodDecorator => {
 };
 
 export const getRateLimitScope = (context: ExecutionContext): RateLimitScope => {
-  const handler = context.getHandler();
-  const classRef = context.getClass();
-  const handlerScope = Reflect.getMetadata(RATE_LIMIT_SCOPE_KEY, handler) as RateLimitScope | undefined;
-  const classScope = Reflect.getMetadata(RATE_LIMIT_SCOPE_KEY, classRef) as RateLimitScope | undefined;
-  return handlerScope ?? classScope ?? 'global';
+  const handlerScope = Reflect.getMetadata(RATE_LIMIT_SCOPE_KEY, context.getHandler()) as
+    RateLimitScope | undefined;
+  return handlerScope ?? 'global';
 };
