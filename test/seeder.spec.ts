@@ -68,8 +68,8 @@ describe('Seeder', () => {
   });
 
   afterAll(async () => {
-    await app.close();
-    await mongo.stop();
+    if (app) await app.close();
+    if (mongo) await mongo.stop();
     if (originalBaseUrl === undefined) delete process.env.BASE_URL;
     else process.env.BASE_URL = originalBaseUrl;
     if (originalSeederKey === undefined) delete process.env.SEEDER_API_KEY;
