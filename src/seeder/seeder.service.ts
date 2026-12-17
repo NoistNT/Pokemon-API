@@ -1,5 +1,5 @@
-import { createHttpException, handleError, validateEnvVariables, isValidUrlForApi } from '@/lib/utils';
-import { Type, TypeApiResponse, createTypeSchema } from '@/schemas/type.schema';
+import { createHttpException, handleError, validateEnvVariables, isValidUrlForApi } from '../lib/utils';
+import { Type, TypeApiResponse, createTypeSchema } from '../schemas/type.schema';
 import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import axios, { AxiosResponse } from 'axios';

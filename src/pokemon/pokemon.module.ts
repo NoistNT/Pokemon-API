@@ -1,5 +1,5 @@
-import { PokemonSchema } from '@/schemas/pokemon.schema';
-import { TypeSchema } from '@/schemas/type.schema';
+import { PokemonSchema } from '../schemas/pokemon.schema';
+import { TypeSchema } from '../schemas/type.schema';
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { PokemonController } from './pokemon.controller';
