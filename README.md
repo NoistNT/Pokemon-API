@@ -53,7 +53,7 @@ This API provides comprehensive access to Pokémon data:
 
 ### Prerequisites
 
-- Node.js 20+
+- Node.js 26+
 - MongoDB (local or Atlas)
 - pnpm (recommended) or npm/yarn
 
