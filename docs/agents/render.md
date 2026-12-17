@@ -12,9 +12,8 @@ This project deploys to Render as a Node web service (`pokeapi`).
 Keep the Render build command in sync with CI: install dependencies from the lockfile, then build. Render does not install dependencies automatically when a custom build command is set, and a cached `node_modules` can hide the missing install until a new dependency is added.
 
 - **Health check path:** `/health` (set on the Render service after the endpoint is deployed).
-- **Keep-awake workflow:** `.github/workflows/render-keep-awake.yml` pings `GET /health` every 5 minutes during 12:00–23:59 UTC.
 
-### Render free-tier limits and keep-awake
+### Render free-tier limits and keeping the service warm
 
 Render documents these limits for free workspaces:
 
@@ -22,7 +21,9 @@ Render documents these limits for free workspaces:
 - Each workspace receives 750 free instance hours per calendar month, shared across its free web services. If the workspace exhausts them, Render suspends all free web services until the next month.
 - Free Render Postgres databases expire after 30 days; pings do not prevent that (this API stores data in MongoDB, not Render Postgres).
 
-The keep-awake workflow keeps the service active for a 12-hour daily window. That uses at most roughly 372 instance hours/month (leaving about half the workspace quota for other free services); outside the window the service spins down and cold-starts on the next request. A 5-minute schedule provides margin for GitHub Actions cron delays while staying below the 15-minute idle timeout.
+`pokeapi` stays warm through an external UptimeRobot free HTTP monitor that requests `GET https://pokeapi-7tx2.onrender.com/health` every 5 minutes and expects `200 OK`. This lives outside the repo, so it does not depend on GitHub Actions schedules or repository activity. The 5-minute interval is comfortably below Render's 15-minute idle timeout.
+
+Keeping `pokeapi` awake 24/7 uses up to ~744 of the workspace's 750 free instance hours in a 31-day month. `ricknmortyback` is left untouched; any meaningful traffic to it could push the shared workspace over the cap and suspend all free services until the next month. If the external monitor stops, the API simply falls back to Render's normal idle spin-down and cold start.
 
 ## Render MCP access
 

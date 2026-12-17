@@ -125,4 +125,4 @@ Limits use a 60-second window per client IP; successful responses include `X-Rat
 
 ## Hosting notes
 
-Production runs on Render's free tier. A free web service spins down after 15 minutes without inbound traffic and takes about a minute to spin back up; the first frontend request after idle can be slow. The repo includes a scheduled keep-awake workflow that pings `GET /health` every 5 minutes during 12:00–23:59 UTC to stay within the workspace's 750 free instance hours/month while limiting how much quota this service consumes.
+Production runs on Render's free tier. A free web service spins down after 15 minutes without inbound traffic and takes about a minute to spin back up. `pokeapi` is kept warm by an external UptimeRobot HTTP monitor that pings `GET /health` every 5 minutes 24/7; if the monitor is unavailable or removed, expect a ~1 minute cold start on the first request. Keeping the service awake uses up to ~744 of the workspace's 750 free instance hours in a 31-day month.
