@@ -20,11 +20,11 @@ File issues only into the user's own repo. Never file into `mattpocock/skills` (
 
 ## Shipping a PR
 
-`main` requires the `ci` status check and one code-owner review. When the user has explicitly asked to ship and CI is green, the repository owner merges with admin bypass:
+Work on short-lived branches and open a pull request into `main`. `main` requires a pull request and the `ci` status check; approval reviews are not required, and admin bypass is disabled so direct pushes and `--admin` merges are blocked. Once CI is green, merge normally:
 
 ```bash
 gh pr checks <n> --watch --fail-fast
-gh pr merge <n> --merge --admin
+gh pr merge <n> --merge
 ```
 
 If the user has not authorized shipping, leave the PR open for review.
