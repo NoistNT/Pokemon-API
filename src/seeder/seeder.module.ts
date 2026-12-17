@@ -1,4 +1,4 @@
-import { TypeSchema } from '@/schemas/type.schema';
+import { TypeSchema } from '../schemas/type.schema';
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { SeederController } from './seeder.controller';

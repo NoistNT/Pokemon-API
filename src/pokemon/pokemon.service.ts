@@ -4,10 +4,10 @@ import {
   isValidUrlForApi,
   handleError,
   validateEnvVariables,
-} from '@/lib/utils';
-import { POKEMON_API_ID_LENGTH_THRESHOLD, DEFAULT_POKEMON_LIMIT, STATS_FILTER } from '@/lib/constants';
-import { Pokemon, PokemonApiResponse, PokemonResponse } from '@/schemas/pokemon.schema';
-import { Type } from '@/schemas/type.schema';
+} from '../lib/utils';
+import { POKEMON_API_ID_LENGTH_THRESHOLD, DEFAULT_POKEMON_LIMIT, STATS_FILTER } from '../lib/constants';
+import { Pokemon, PokemonApiResponse, PokemonResponse } from '../schemas/pokemon.schema';
+import { Type } from '../schemas/type.schema';
 import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import axios, { AxiosResponse } from 'axios';

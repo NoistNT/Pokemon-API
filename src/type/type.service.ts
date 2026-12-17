@@ -1,5 +1,5 @@
-import { createHttpException, handleError } from '@/lib/utils';
-import { Type } from '@/schemas/type.schema';
+import { createHttpException, handleError } from '../lib/utils';
+import { Type } from '../schemas/type.schema';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
