@@ -46,9 +46,7 @@ export const isValidUrlForApi = (url: string): boolean => {
     }
 
     const basePath = parsedBase.pathname.replace(/\/+$/, '');
-    return (
-      parsedUrl.pathname === basePath || parsedUrl.pathname.startsWith(`${basePath}/`)
-    );
+    return parsedUrl.pathname === basePath || parsedUrl.pathname.startsWith(`${basePath}/`);
   } catch {
     return false;
   }

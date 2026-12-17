@@ -45,8 +45,7 @@ export class Pokemon {
     type: [{ type: MongooseSchema.Types.ObjectId, ref: 'Type' }],
     required: true,
     validate: {
-      validator: (types: Types.ObjectId[]) =>
-        Array.isArray(types) && types.length >= 1 && types.length <= 2,
+      validator: (types: Types.ObjectId[]) => Array.isArray(types) && types.length >= 1 && types.length <= 2,
       message: 'types must contain 1 to 2 entries',
     },
   })

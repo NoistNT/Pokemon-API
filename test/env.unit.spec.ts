@@ -20,15 +20,12 @@ describe('validateEnv', () => {
     });
   });
 
-  it.each(['MONGODB_URI', 'BASE_URL', 'TOTAL_POKEMONS', 'SEEDER_API_KEY'])(
-    'rejects a missing %s',
-    (key) => {
-      const config = validConfig() as Record<string, unknown>;
-      delete config[key];
+  it.each(['MONGODB_URI', 'BASE_URL', 'TOTAL_POKEMONS', 'SEEDER_API_KEY'])('rejects a missing %s', (key) => {
+    const config = validConfig() as Record<string, unknown>;
+    delete config[key];
 
-      expect(() => validateEnv(config)).toThrow(key);
-    },
-  );
+    expect(() => validateEnv(config)).toThrow(key);
+  });
 
   it.each(['', '   '])('rejects an empty %s value without echoing secrets', (blank) => {
     const config = { ...validConfig(), SEEDER_API_KEY: blank };
@@ -36,30 +33,23 @@ describe('validateEnv', () => {
     expect(() => validateEnv(config)).toThrow('SEEDER_API_KEY');
   });
 
-  it.each([
-    'not-a-mongo-uri',
-    'http://localhost:27017/pokemon',
-    'postgres://localhost:5432/pokemon',
-  ])('rejects invalid MONGODB_URI %s', (uri) => {
-    expect(() => validateEnv({ ...validConfig(), MONGODB_URI: uri })).toThrow('MONGODB_URI');
-  });
-
-  it.each([
-    'not-a-url',
-    'ftp://pokeapi.co/api/v2',
-    'file:///etc/passwd',
-  ])('rejects invalid BASE_URL %s', (url) => {
-    expect(() => validateEnv({ ...validConfig(), BASE_URL: url })).toThrow('BASE_URL');
-  });
-
-  it.each(['0', '-1', '1.5', 'abc', '1281abc', ''])(
-    'rejects invalid TOTAL_POKEMONS %s',
-    (value) => {
-      expect(() => validateEnv({ ...validConfig(), TOTAL_POKEMONS: value })).toThrow(
-        'TOTAL_POKEMONS',
-      );
+  it.each(['not-a-mongo-uri', 'http://localhost:27017/pokemon', 'postgres://localhost:5432/pokemon'])(
+    'rejects invalid MONGODB_URI %s',
+    (uri) => {
+      expect(() => validateEnv({ ...validConfig(), MONGODB_URI: uri })).toThrow('MONGODB_URI');
     },
   );
+
+  it.each(['not-a-url', 'ftp://pokeapi.co/api/v2', 'file:///etc/passwd'])(
+    'rejects invalid BASE_URL %s',
+    (url) => {
+      expect(() => validateEnv({ ...validConfig(), BASE_URL: url })).toThrow('BASE_URL');
+    },
+  );
+
+  it.each(['0', '-1', '1.5', 'abc', '1281abc', ''])('rejects invalid TOTAL_POKEMONS %s', (value) => {
+    expect(() => validateEnv({ ...validConfig(), TOTAL_POKEMONS: value })).toThrow('TOTAL_POKEMONS');
+  });
 
   it('does not include secret values in validation errors', () => {
     const config = { ...validConfig(), TOTAL_POKEMONS: 'bad', SEEDER_API_KEY: 'do-not-leak-me' };

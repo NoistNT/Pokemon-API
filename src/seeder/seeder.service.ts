@@ -58,9 +58,7 @@ export class SeederService {
               .session(session)
               .exec();
             if (referenced > 0) {
-              throw new ConflictException(
-                'Cannot remove Pokemon Types referenced by Local Pokemon',
-              );
+              throw new ConflictException('Cannot remove Pokemon Types referenced by Local Pokemon');
             }
             await this.typeModel.deleteMany({ _id: { $in: staleIds } }, { session });
           }
@@ -68,11 +66,7 @@ export class SeederService {
           for (const type of types) {
             const existing = existingByName.get(type.name);
             if (existing && existing.url !== type.url) {
-              await this.typeModel.updateOne(
-                { _id: existing._id },
-                { $set: { url: type.url } },
-                { session },
-              );
+              await this.typeModel.updateOne({ _id: existing._id }, { $set: { url: type.url } }, { session });
             }
           }
 

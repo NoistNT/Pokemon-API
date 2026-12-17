@@ -25,9 +25,7 @@ export class PokemonService {
   ) {}
 
   private async ensureNameAvailable(name: string, excludeId?: string): Promise<void> {
-    const filter: QueryFilter<Pokemon> = excludeId
-      ? { name, _id: { $ne: excludeId } }
-      : { name };
+    const filter: QueryFilter<Pokemon> = excludeId ? { name, _id: { $ne: excludeId } } : { name };
     if (await this.pokemonModel.exists(filter)) {
       throw new ConflictException(`Name ${name} already exists`);
     }
@@ -57,11 +55,7 @@ export class PokemonService {
     filter: QueryFilter<Pokemon>,
     notFoundMessage: string,
   ): Promise<PokemonRecord> {
-    const record = await this.pokemonModel
-      .findOne(filter)
-      .populate('types')
-      .lean()
-      .exec();
+    const record = await this.pokemonModel.findOne(filter).populate('types').lean().exec();
     if (!record) throw new NotFoundException(notFoundMessage);
     return record as unknown as PokemonRecord;
   }
