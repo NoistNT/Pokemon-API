@@ -6,11 +6,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PokemonModule } from '../src/pokemon/pokemon.module';
-import {
-  BASE_URL,
-  createRawBulbasaur,
-  createRawPikachu,
-} from './fixtures/pokeapi.fixtures';
+import { BASE_URL, createRawBulbasaur, createRawPikachu } from './fixtures/pokeapi.fixtures';
 
 const rawPikachu = createRawPikachu();
 const rawBulbasaur = createRawBulbasaur();
@@ -133,9 +129,7 @@ describe('Upstream Pokemon', () => {
   it.each(['0', '-1', 'pikachu!', 'bad_name'])(
     'rejects invalid upstream identifier %s with 400 without calling PokeAPI',
     async (idOrName) => {
-      const res = await request(app.getHttpServer()).get(
-        `/pokemon/upstream/${encodeURIComponent(idOrName)}`,
-      );
+      const res = await request(app.getHttpServer()).get(`/pokemon/upstream/${encodeURIComponent(idOrName)}`);
 
       expect(res.status).toBe(400);
       expect(axios.get).not.toHaveBeenCalled();

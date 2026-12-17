@@ -1,14 +1,4 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  HttpCode,
-  HttpStatus,
-  Param,
-  Patch,
-  Post,
-} from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post } from '@nestjs/common';
 import { ZodValidationPipe } from '../lib/zod.pipe';
 import { objectIdSchema, pokemonIdOrNameSchema } from '../lib/validation';
 import { CreatePokemonDto, createPokemonSchema } from './dto/create-pokemon.dto';
@@ -21,9 +11,7 @@ export class PokemonController {
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  create(
-    @Body(new ZodValidationPipe(createPokemonSchema)) createPokemonDto: CreatePokemonDto,
-  ) {
+  create(@Body(new ZodValidationPipe(createPokemonSchema)) createPokemonDto: CreatePokemonDto) {
     return this.pokemonService.create(createPokemonDto);
   }
 
@@ -43,9 +31,7 @@ export class PokemonController {
   }
 
   @Get('upstream/:idOrName')
-  findUpstream(
-    @Param('idOrName', new ZodValidationPipe(pokemonIdOrNameSchema)) idOrName: string,
-  ) {
+  findUpstream(@Param('idOrName', new ZodValidationPipe(pokemonIdOrNameSchema)) idOrName: string) {
     return this.pokemonService.findUpstream(idOrName);
   }
 

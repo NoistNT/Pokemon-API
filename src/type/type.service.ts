@@ -27,11 +27,7 @@ export class TypeService {
     try {
       assertObjectId(id, 'Pokemon Type');
 
-      const type = await this.typeModel
-        .findById(id)
-        .select('_id name url')
-        .lean()
-        .exec();
+      const type = await this.typeModel.findById(id).select('_id name url').lean().exec();
       if (!type) throw new NotFoundException('Pokemon Type not found');
       return toTypeResponse(type as unknown as TypeRecord);
     } catch (error) {

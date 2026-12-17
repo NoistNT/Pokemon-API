@@ -70,9 +70,7 @@ export class PokeApiClient {
 
   async fetchPokemon(idOrName: string): Promise<UpstreamPokemon> {
     const normalized = idOrName.trim().toLowerCase();
-    const data = await this.getJson(
-      this.buildUrl(`pokemon/${encodeURIComponent(normalized)}`),
-    );
+    const data = await this.getJson(this.buildUrl(`pokemon/${encodeURIComponent(normalized)}`));
 
     try {
       return mapPokeApiPokemon(data);

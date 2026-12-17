@@ -1,9 +1,4 @@
-const REQUIRED_ENV_KEYS = [
-  'MONGODB_URI',
-  'BASE_URL',
-  'TOTAL_POKEMONS',
-  'SEEDER_API_KEY',
-] as const;
+const REQUIRED_ENV_KEYS = ['MONGODB_URI', 'BASE_URL', 'TOTAL_POKEMONS', 'SEEDER_API_KEY'] as const;
 
 export function validateEnv(config: Record<string, unknown>): Record<string, unknown> {
   const missing = REQUIRED_ENV_KEYS.filter((key) => {

@@ -79,9 +79,7 @@ describe('Seeder', () => {
   beforeEach(async () => {
     await pokemonModel.deleteMany({});
     await typeModel.deleteMany({});
-    await typeModel.insertMany([
-      { name: 'old', url: 'https://example.com/old-type/' },
-    ]);
+    await typeModel.insertMany([{ name: 'old', url: 'https://example.com/old-type/' }]);
     vi.spyOn(axios, 'get');
   });
 

@@ -44,9 +44,7 @@ describe('mapPokeApiPokemon', () => {
       'invalid stat value',
       (p: RawPokeApiPokemon) => ({
         ...p,
-        stats: p.stats.map((stat) =>
-          stat.stat.name === 'attack' ? { ...stat, base_stat: 0 } : stat,
-        ),
+        stats: p.stats.map((stat) => (stat.stat.name === 'attack' ? { ...stat, base_stat: 0 } : stat)),
       }),
     ],
   ])('rejects malformed payload: %s', (_label, mutate) => {

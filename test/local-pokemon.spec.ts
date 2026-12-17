@@ -101,10 +101,7 @@ describe('Local Pokemon', () => {
         speed: 43,
         height: 5,
         weight: 90,
-        types: [
-          { name: 'water' },
-          { name: 'grass' },
-        ],
+        types: [{ name: 'water' }, { name: 'grass' }],
         userCreated: true,
       });
       expect(res.body.types).toHaveLength(2);
@@ -339,9 +336,9 @@ describe('Local Pokemon', () => {
 
     it('returns 400 for malformed ids and 404 for missing Pokemon', async () => {
       expect((await request(app.getHttpServer()).delete('/pokemon/nope')).status).toBe(400);
-      expect(
-        (await request(app.getHttpServer()).delete('/pokemon/507f1f77bcf86cd799439011')).status,
-      ).toBe(404);
+      expect((await request(app.getHttpServer()).delete('/pokemon/507f1f77bcf86cd799439011')).status).toBe(
+        404,
+      );
     });
   });
 });
