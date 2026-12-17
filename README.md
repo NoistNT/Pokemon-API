@@ -72,7 +72,7 @@ This API provides comprehensive access to Pokémon data:
 
 - Node.js 26+
 - MongoDB (local or Atlas)
-- pnpm (recommended) or npm/yarn
+- pnpm 12.29.0 (pinned via `packageManager` in `package.json`)
 
 ### Installation
 
@@ -113,6 +113,17 @@ pnpm start:dev
 # Production
 pnpm build && pnpm start:prod
 ```
+
+### Deployment on Render
+
+The production service runs on Render as a Node web service with:
+
+- **Build command:** `pnpm install --frozen-lockfile && pnpm build`
+- **Start command:** `node dist/main`
+- **Runtime:** Node.js 26+ (matching `engines.node` in `package.json`)
+- **Environment:** configure the required variables listed under [Environment Variables](#environment-variables)
+
+The build command must include `pnpm install --frozen-lockfile`. Render does not install dependencies automatically when a custom build command is set, and a cached `node_modules` can hide the missing install until a new dependency is added.
 
 ### Seeding the Database
 
