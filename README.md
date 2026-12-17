@@ -19,28 +19,29 @@ This API provides comprehensive access to Pokémon data:
 
 ### Features
 
-- **Fetch Pokémon**: List all, by ID, or by name
-- **Manage Pokémon**: Create, update, and delete Pokémon entries
-- **Pokemon Types**: Query all Pokemon Types
-- **Seeding**: Populate the database with Pokemon Types from PokeAPI
+- **Browse Pokemon**: Paginated lists of **Local Pokemon** and **Upstream Pokemon**, plus lookups by id or name
+- **Manage Local Pokemon**: Create, update, and delete **Local Pokemon**
+- **Pokemon Types**: Query seeded **Pokemon Types**
+- **Seeding**: Populate **Pokemon Types** from **PokeAPI** transactionally
+- **Operations**: Health check, in-memory caching, per-IP rate limiting, Helmet security headers, and gzip compression
 
 ### Endpoints
 
-| Method | Endpoint                      | Description                                   |
-| ------ | ----------------------------- | --------------------------------------------- |
-| GET    | `/`                           | Service info                                  |
-| GET    | `/health`                     | Liveness check (no database dependency)       |
-| GET    | `/pokemon`                    | List local Pokemon (paginated)                |
-| GET    | `/pokemon/:id`                | Get local Pokemon by MongoDB id               |
-| GET    | `/pokemon/name/:name`         | Get local Pokemon by name                     |
-| GET    | `/pokemon/upstream`           | List upstream Pokemon from PokeAPI (paginated) |
-| GET    | `/pokemon/upstream/:idOrName` | Get upstream Pokemon by PokeAPI id or name    |
-| POST   | `/pokemon`                    | Create a new local Pokemon                    |
-| PATCH  | `/pokemon/:id`                | Update a local Pokemon                        |
-| DELETE | `/pokemon/:id`                | Delete a local Pokemon                        |
-| GET    | `/type`                       | List all Pokemon Types                        |
-| GET    | `/type/:id`                   | Get Pokemon Type by MongoDB id                |
-| POST   | `/seeder`                     | Seed Pokemon Types from PokeAPI               |
+| Method | Endpoint                      | Description                                     |
+| ------ | ----------------------------- | ----------------------------------------------- |
+| GET    | `/`                           | Service info                                    |
+| GET    | `/health`                     | Liveness check (no database dependency)         |
+| GET    | `/pokemon`                    | List **Local Pokemon** (paginated)              |
+| GET    | `/pokemon/:id`                | Get **Local Pokemon** by MongoDB id             |
+| GET    | `/pokemon/name/:name`         | Get **Local Pokemon** by name                   |
+| GET    | `/pokemon/upstream`           | List **Upstream Pokemon** from **PokeAPI** (paginated) |
+| GET    | `/pokemon/upstream/:idOrName` | Get **Upstream Pokemon** by **PokeAPI** id or name |
+| POST   | `/pokemon`                    | Create a new **Local Pokemon**                  |
+| PATCH  | `/pokemon/:id`                | Update a **Local Pokemon**                      |
+| DELETE | `/pokemon/:id`                | Delete a **Local Pokemon**                      |
+| GET    | `/type`                       | List all **Pokemon Types**                      |
+| GET    | `/type/:id`                   | Get **Pokemon Type** by MongoDB id              |
+| POST   | `/seeder`                     | Seed **Pokemon Types** from **PokeAPI**         |
 
 ### Pagination
 
@@ -125,7 +126,8 @@ The production service runs on Render as a Node web service with:
 - **Build command:** `pnpm install --frozen-lockfile && pnpm build`
 - **Start command:** `node dist/main`
 - **Runtime:** Node.js 26+ (matching `engines.node` in `package.json`)
-- **Environment:** configure the required variables listed under [Environment Variables](#environment-variables)
+- **Environment:** configure the required variables listed under [Environment Variables](#environment-variables), either as Render environment variables or as a Render secret `.env` file
+- **Health check:** `GET /health`; set Render `healthCheckPath` to `/health`. Production also has an external UptimeRobot HTTP monitor pinging `/health` every 5 minutes to keep the free-tier service warm.
 
 The build command must include `pnpm install --frozen-lockfile`. Render does not install dependencies automatically when a custom build command is set, and a cached `node_modules` can hide the missing install until a new dependency is added.
 
