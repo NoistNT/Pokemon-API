@@ -1,4 +1,3 @@
-export const POKEMON_API_ID_LENGTH_THRESHOLD = 10;
 export const DEFAULT_POKEMON_LIMIT = 40;
 export const STATS_FILTER = ['attack', 'defense', 'hp', 'speed'] as const;
 export const DEFAULT_POKEMON_IMAGE =

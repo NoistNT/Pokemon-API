@@ -37,9 +37,13 @@ export const createHttpException = (message: string, status: HttpStatus): HttpEx
   return new HttpException(message, status);
 };
 
-export const handleError = (error: unknown, defaultMessage: string) => {
-  const status = error instanceof HttpException ? error.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
-  throw createHttpException(defaultMessage, status);
+export const handleError = (error: unknown, defaultMessage: string): never => {
+  if (error instanceof HttpException) {
+    throw error;
+  }
+
+  console.error(defaultMessage, error);
+  throw createHttpException(defaultMessage, HttpStatus.INTERNAL_SERVER_ERROR);
 };
 
 export const isValidUrlForApi = (url: string): boolean => {

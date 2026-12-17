@@ -1,225 +1,182 @@
 import {
-  createHttpException,
-  sanitizedString,
-  isValidUrlForApi,
-  handleError,
-  validateEnvVariables,
-} from '../lib/utils';
-import { POKEMON_API_ID_LENGTH_THRESHOLD, DEFAULT_POKEMON_LIMIT, STATS_FILTER } from '../lib/constants';
-import { Pokemon, PokemonApiResponse, PokemonResponse } from '../schemas/pokemon.schema';
-import { Type } from '../schemas/type.schema';
-import { ForbiddenException, HttpStatus, Injectable } from '@nestjs/common';
+  BadRequestException,
+  ConflictException,
+  HttpStatus,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import axios, { AxiosResponse } from 'axios';
 import { Model } from 'mongoose';
+import { createHttpException, handleError, sanitizedString } from '../lib/utils';
+import { objectIdSchema } from '../lib/validation';
+import { Pokemon } from '../schemas/pokemon.schema';
+import { Type } from '../schemas/type.schema';
 import { CreatePokemonDto } from './dto/create-pokemon.dto';
 import { UpdatePokemonDto } from './dto/update-pokemon.dto';
-import { PokemonEntity } from './entities/pokemon.entity';
+import {
+  PokemonRecord,
+  PokemonResponseDto,
+  PokemonTypeRecord,
+  toPokemonResponse,
+} from './pokemon.mapper';
 
 @Injectable()
 export class PokemonService {
   constructor(
     @InjectModel('Pokemon') private readonly pokemonModel: Model<Pokemon>,
     @InjectModel('Type') private readonly typeModel: Model<Type>,
-  ) {
-    validateEnvVariables();
+  ) {}
+
+  private assertObjectId(id: string): void {
+    const parsed = objectIdSchema.safeParse(id);
+    if (!parsed.success) {
+      throw new BadRequestException('Invalid Pokemon ID provided');
+    }
   }
 
-  private isDataComplete(data: PokemonApiResponse): boolean {
-    const requiredFields = ['id', 'name', 'sprites', 'stats', 'types', 'height', 'weight'];
-    return requiredFields.every((field) => field in data);
-  }
-
-  async create(createPokemonDto: CreatePokemonDto): Promise<HttpStatus> {
-    const name = sanitizedString(createPokemonDto.name);
-    try {
-      const [pokemonInDb, { data }]: [Pokemon | null, AxiosResponse<PokemonResponse>] = await Promise.all([
-        this.pokemonModel.findOne({ name }),
-        axios.get(`${process.env.BASE_URL}/pokemon?limit=${process.env.TOTAL_POKEMONS}`),
-      ]);
-
-      if (pokemonInDb || data.results.some((pokemon) => pokemon.name === name)) {
-        throw createHttpException(`Name ${name} already exists`, HttpStatus.CONFLICT);
+  private async ensureNameAvailable(name: string, excludeId?: string): Promise<void> {
+    if (excludeId) {
+      if (await this.pokemonModel.exists({ name, _id: { $ne: excludeId } })) {
+        throw new ConflictException(`Name ${name} already exists`);
       }
+      return;
+    }
+    if (await this.pokemonModel.exists({ name })) {
+      throw new ConflictException(`Name ${name} already exists`);
+    }
+  }
 
-      const types = await this.typeModel.find({
-        name: {
-          $in: createPokemonDto.type?.map(({ name }: { name: string }) => sanitizedString(name)) ?? [],
-        },
+  private async resolveTypes(typeNames: string[]): Promise<PokemonTypeRecord[]> {
+    const normalized = typeNames.map(sanitizedString);
+    const uniqueNames = [...new Set(normalized)];
+    const types = (await this.typeModel
+      .find({ name: { $in: uniqueNames } })
+      .lean()
+      .exec()) as unknown as PokemonTypeRecord[];
+
+    if (types.length !== uniqueNames.length) {
+      const found = new Set(types.map((type) => type.name));
+      const unknownTypes = uniqueNames.filter((name) => !found.has(name));
+      throw new BadRequestException({
+        message: 'Unknown Pokemon type(s)',
+        unknownTypes,
       });
+    }
 
-      const newPokemon = new this.pokemonModel({
+    const typesByName = new Map(types.map((type) => [type.name, type]));
+    return uniqueNames.map((name) => typesByName.get(name)!);
+  }
+
+  private async loadRecordById(id: string): Promise<PokemonRecord> {
+    const record = await this.pokemonModel
+      .findById(id)
+      .populate('types')
+      .lean()
+      .exec();
+    if (!record) throw new NotFoundException(`Pokemon ${id} not found`);
+    return record as unknown as PokemonRecord;
+  }
+
+  async create(createPokemonDto: CreatePokemonDto): Promise<PokemonResponseDto> {
+    try {
+      const name = sanitizedString(createPokemonDto.name);
+      await this.ensureNameAvailable(name);
+      const types = await this.resolveTypes(createPokemonDto.types);
+
+      const created = await this.pokemonModel.create({
         ...createPokemonDto,
-        id: crypto.randomUUID(),
+        name,
+        types: types.map((type) => type._id),
         userCreated: true,
-        type: types.map((t) => t._id),
       });
-      await newPokemon.save();
-      return HttpStatus.CREATED;
+
+      const record = await this.loadRecordById(created._id.toString());
+      return toPokemonResponse(record);
     } catch (error) {
       return handleError(error, 'Failed to create Pokemon');
     }
   }
 
-  private async getPokemonFromApi(url: string): Promise<PokemonEntity | void> {
-    if (!isValidUrlForApi(url)) throw new ForbiddenException('Attempted to access an invalid external URL.');
-
+  async findAll(): Promise<PokemonResponseDto[]> {
     try {
-      const { data }: AxiosResponse<PokemonApiResponse> = await axios.get(url);
-      if (!this.isDataComplete(data)) {
-        throw createHttpException('Incomplete pokemon data received from API', HttpStatus.BAD_REQUEST);
-      }
-
-      const { id, name, sprites, types, stats, height, weight } = data;
-      const { front_default: image } = sprites.other.home;
-
-      const baseStats = stats.reduce(
-        (acc: { [key: string]: number }, stat: { stat: { name: string }; base_stat: number }) => {
-          if (STATS_FILTER.includes(stat.stat.name as (typeof STATS_FILTER)[number])) {
-            acc[stat.stat.name] = stat.base_stat;
-          }
-          return acc;
-        },
-        {} as { [key: string]: number },
-      );
-
-      return {
-        id: Number(id),
-        name,
-        image,
-        hp: baseStats.hp,
-        attack: baseStats.attack,
-        defense: baseStats.defense,
-        speed: baseStats.speed,
-        height,
-        weight,
-        userCreated: false,
-        type: types.map((t: { type: { name: string } }) => ({ name: t.type.name })),
-      };
-    } catch (error) {
-      return handleError(error, 'Failed to retrieve Pokemon from API');
-    }
-  }
-
-  private async findAllFromApi(): Promise<Pokemon[] | void> {
-    try {
-      const { data } = await axios.get(`${process.env.BASE_URL}/pokemon?limit=${DEFAULT_POKEMON_LIMIT}`);
-      return await Promise.all(
-        data.results.map(async (pokemon: { url: string }) => await this.getPokemonFromApi(pokemon.url)),
-      );
-    } catch (error) {
-      return handleError(error, 'Failed to retrieve Pokemon from API');
-    }
-  }
-
-  private async findAllFromDb(): Promise<Pokemon[] | void> {
-    try {
-      return await this.pokemonModel
+      const pokemons = (await this.pokemonModel
         .find()
-        .select(
-          '-createdAt -updatedAt -__v -type._id -type.id -type.url -type.createdAt -type.updatedAt -type.__v',
-        );
+        .populate('types')
+        .lean()
+        .exec()) as unknown as PokemonRecord[];
+      return pokemons.map(toPokemonResponse);
     } catch (error) {
-      return handleError(error, 'Failed to retrieve Pokemon from database');
+      return handleError(error, 'Failed to retrieve Pokemons from database');
     }
   }
 
-  async findAll(): Promise<Pokemon[] | void> {
+  async findById(id: string): Promise<PokemonResponseDto> {
     try {
-      const pokemonsFromDB = await this.findAllFromDb();
-      const pokemonsFromAPI = await this.findAllFromApi();
-
-      if (pokemonsFromDB && pokemonsFromAPI) {
-        return await Promise.all([...pokemonsFromAPI, ...pokemonsFromDB]);
-      }
+      this.assertObjectId(id);
+      const record = await this.loadRecordById(id);
+      return toPokemonResponse(record);
     } catch (error) {
-      return handleError(error, 'Failed to retrieve Pokemons from both database and API');
+      return handleError(error, 'Failed to retrieve Pokemon');
     }
   }
 
-  async findById(id: string | number): Promise<Pokemon | PokemonEntity | void> {
+  async findByName(name: string): Promise<PokemonResponseDto> {
     try {
-      if (typeof id === 'string' && id.length > POKEMON_API_ID_LENGTH_THRESHOLD) {
-        const pokemonDb = await this.pokemonModel
-          .findOne({ id })
-          .select('-createdAt -updatedAt -__v -type._id -type.url -type.createdAt -type.updatedAt -type.__v');
-
-        if (!pokemonDb) throw createHttpException(`Pokemon not found in database`, HttpStatus.NOT_FOUND);
-        return pokemonDb;
-      }
-
-      const numericId = Number(id);
-      if (isNaN(numericId) || !Number.isInteger(numericId) || numericId <= 0) {
-        throw createHttpException('Invalid Pokemon ID provided', HttpStatus.BAD_REQUEST);
-      }
-      const pokemon = await this.getPokemonFromApi(`${process.env.BASE_URL}/pokemon/${numericId}`);
-      if (!pokemon) throw createHttpException(`Pokemon not found in API`, HttpStatus.NOT_FOUND);
-      return pokemon;
+      const normalizedName = sanitizedString(name);
+      const record = await this.pokemonModel
+        .findOne({ name: normalizedName })
+        .populate('types')
+        .lean()
+        .exec();
+      if (!record) throw new NotFoundException(`Pokemon ${normalizedName} not found`);
+      return toPokemonResponse(record as unknown as PokemonRecord);
     } catch (error) {
-      return handleError(error, 'Pokemon not found in database or API');
+      return handleError(error, 'Failed to retrieve Pokemon');
     }
   }
 
-  async findByName(name: string): Promise<Pokemon[] | PokemonEntity[] | void> {
-    const sanitizedName = sanitizedString(name);
+  async update(id: string, updatePokemonDto: UpdatePokemonDto): Promise<PokemonResponseDto> {
     try {
-      const pokemonDB = await this.pokemonModel.findOne({ name: sanitizedName });
-      if (pokemonDB) return [pokemonDB];
+      this.assertObjectId(id);
+      const existing = await this.pokemonModel.findById(id).exec();
+      if (!existing) throw new NotFoundException(`Pokemon ${id} not found`);
 
-      const url = `${process.env.BASE_URL}/pokemon/${encodeURIComponent(sanitizedName)}`;
-      const pokemonApi = await this.getPokemonFromApi(url);
-      if (!pokemonApi) throw createHttpException('Pokemon not found in API', HttpStatus.NOT_FOUND);
+      const update: Record<string, unknown> = { ...updatePokemonDto };
 
-      return [pokemonApi];
-    } catch (error) {
-      return handleError(error, 'Pokemon not found in database or API');
-    }
-  }
-
-  async update(id: string, updatePokemonDto: UpdatePokemonDto): Promise<Pokemon | void> {
-    try {
-      const sanitizedDto = {
-        name: updatePokemonDto.name?.trim().toLowerCase(),
-        image: updatePokemonDto.image?.trim(),
-      };
-
-      const types = updatePokemonDto.type
-        ? await this.typeModel.find({
-            name: { $in: updatePokemonDto.type.map(({ name }: { name: string }) => name) },
-          })
-        : [];
-
-      const existingPokemon = await this.pokemonModel.findOne({ id });
-      if (!existingPokemon) throw createHttpException(`Pokemon to update not found`, HttpStatus.NOT_FOUND);
-
-      if (sanitizedDto.name && sanitizedDto.name !== existingPokemon.name) {
-        const pokemonWithName = await this.pokemonModel.findOne({ name: sanitizedDto.name });
-        if (pokemonWithName) {
-          throw createHttpException(`Name ${sanitizedDto.name} already exists`, HttpStatus.CONFLICT);
+      if (updatePokemonDto.name !== undefined) {
+        const name = sanitizedString(updatePokemonDto.name);
+        if (name !== existing.name) {
+          await this.ensureNameAvailable(name, id);
         }
+        update.name = name;
       }
 
-      const updateData: Record<string, unknown> = { ...sanitizedDto };
-      if (types.length > 0) {
-        updateData.types = types.map((t) => t.id);
+      if (updatePokemonDto.types !== undefined) {
+        const types = await this.resolveTypes(updatePokemonDto.types);
+        update.types = types.map((type) => type._id);
       }
 
-      const updatedPokemon = await this.pokemonModel.findOneAndUpdate(
-        { id },
-        { $set: updateData },
-        { new: true },
-      );
-      return updatedPokemon as Pokemon;
+      if (updatePokemonDto.image !== undefined) {
+        update.image = updatePokemonDto.image.trim();
+      }
+
+      const updated = await this.pokemonModel
+        .findByIdAndUpdate(id, { $set: update }, { returnDocument: 'after', runValidators: true })
+        .populate('types')
+        .lean()
+        .exec();
+      if (!updated) throw new NotFoundException(`Pokemon ${id} not found`);
+      return toPokemonResponse(updated as unknown as PokemonRecord);
     } catch (error) {
       return handleError(error, 'Failed to update Pokemon');
     }
   }
 
-  async remove(id: string): Promise<boolean | void> {
+  async remove(id: string): Promise<void> {
     try {
-      const removed = await this.pokemonModel.findOneAndDelete({ id });
+      this.assertObjectId(id);
+      const removed = await this.pokemonModel.findByIdAndDelete(id).exec();
       if (!removed) throw createHttpException(`Pokemon to remove not found`, HttpStatus.NOT_FOUND);
-      return true;
     } catch (error) {
       return handleError(error, 'Failed to remove Pokemon');
     }
