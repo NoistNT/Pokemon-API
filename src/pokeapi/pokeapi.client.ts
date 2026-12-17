@@ -9,6 +9,21 @@ const pokeApiListSchema = z.object({
   results: z.array(z.object({ name: z.string().min(1) })),
 });
 
+const pokeApiTypeListSchema = z.object({
+  results: z
+    .array(
+      z.object({
+        name: z.string().min(1),
+        url: z.string().url(),
+      }),
+    )
+    .min(1),
+});
+
+const pokeApiTypeDetailSchema = z.object({
+  name: z.string().min(1),
+});
+
 @Injectable()
 export class PokeApiClient {
   private buildUrl(path: string, params?: Record<string, string | number>): string {
@@ -73,5 +88,27 @@ export class PokeApiClient {
     }
 
     return Promise.all(parsed.data.results.map((result) => this.fetchPokemon(result.name)));
+  }
+
+  async fetchTypes(): Promise<{ name: string; url: string }[]> {
+    const listData = await this.getJson(this.buildUrl('type'));
+    const parsedList = pokeApiTypeListSchema.safeParse(listData);
+    if (!parsedList.success) {
+      throw new BadGatewayException('Malformed PokeAPI response');
+    }
+
+    return Promise.all(
+      parsedList.data.results.map(async (type) => {
+        const detailData = await this.getJson(type.url);
+        const parsedDetail = pokeApiTypeDetailSchema.safeParse(detailData);
+        if (!parsedDetail.success) {
+          throw new BadGatewayException('Malformed PokeAPI response');
+        }
+
+        const name = parsedDetail.data.name.trim().toLowerCase();
+        if (!name) throw new BadGatewayException('Malformed PokeAPI response');
+        return { name, url: type.url.trim() };
+      }),
+    );
   }
 }
