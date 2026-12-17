@@ -28,6 +28,8 @@ This API provides comprehensive access to Pokémon data:
 
 | Method | Endpoint                      | Description                                   |
 | ------ | ----------------------------- | --------------------------------------------- |
+| GET    | `/`                           | Service info                                  |
+| GET    | `/health`                     | Liveness check (no database dependency)       |
 | GET    | `/pokemon`                    | List local Pokemon (paginated)                |
 | GET    | `/pokemon/:id`                | Get local Pokemon by MongoDB id               |
 | GET    | `/pokemon/name/:name`         | Get local Pokemon by name                     |
@@ -54,6 +56,8 @@ This API provides comprehensive access to Pokémon data:
 ```
 
 `limit` defaults to 20 and must be between 1 and 100; `offset` defaults to 0 and must be non-negative. Invalid values return 400. Local Pokemon are ordered by name ascending; Upstream Pokemon keep PokeAPI order.
+
+See [`docs/api-contract.md`](docs/api-contract.md) for the full request/response contract, error shapes, rate limits, and caching behavior.
 
 ### Tech Stack
 
