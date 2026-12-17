@@ -4,6 +4,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { validateEnv } from './lib/env';
+import { RateLimitModule } from './lib/rate-limit.module';
 import { PokemonModule } from './pokemon/pokemon.module';
 import { SeederModule } from './seeder/seeder.module';
 import { TypeModule } from './type/type.module';
@@ -18,6 +19,7 @@ import { TypeModule } from './type/type.module';
       }),
       inject: [ConfigService],
     }),
+    RateLimitModule,
     PokemonModule,
     TypeModule,
     SeederModule,

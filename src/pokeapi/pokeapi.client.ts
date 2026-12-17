@@ -1,11 +1,30 @@
-import { BadGatewayException, Injectable, NotFoundException } from '@nestjs/common';
+import { Cache } from '@nestjs/cache-manager';
+import { BadGatewayException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import axios from 'axios';
 import { z } from 'zod';
-import { DEFAULT_POKEMON_LIMIT, POKEAPI_REQUEST_TIMEOUT_MS } from '../lib/constants';
+import { readThroughCache } from '../lib/cache';
+import { ConcurrencyLimiter } from '../lib/concurrency';
+import { POKEAPI_REQUEST_TIMEOUT_MS } from '../lib/constants';
 import { getConfiguredBaseUrl, isValidUrlForApi } from '../lib/utils';
+import type { PaginationQuery } from '../lib/validation';
+import {
+  POKEAPI_CACHE_TTL,
+  POKEAPI_CONCURRENCY_LIMIT,
+  PokeApiCacheTtl,
+  upstreamPokemonCacheKey,
+  upstreamPokemonListCacheKey,
+} from './pokeapi-cache';
 import { mapPokeApiPokemon, UpstreamDataError, UpstreamPokemon } from './pokeapi.mapper';
 
+export interface UpstreamPokemonPage {
+  count: number;
+  pokemon: UpstreamPokemon[];
+}
+
 const pokeApiListSchema = z.object({
+  count: z.number().int().nonnegative(),
+  next: z.string().nullable(),
+  previous: z.string().nullable(),
   results: z.array(z.object({ name: z.string().min(1) })),
 });
 
@@ -34,6 +53,16 @@ function parseOrFail<T>(schema: z.ZodType<T>, data: unknown): T {
 
 @Injectable()
 export class PokeApiClient {
+  private readonly limiter: ConcurrencyLimiter;
+
+  constructor(
+    private readonly cache: Cache,
+    @Inject(POKEAPI_CACHE_TTL) private readonly cacheTtl: PokeApiCacheTtl,
+    @Inject(POKEAPI_CONCURRENCY_LIMIT) concurrencyLimit: number,
+  ) {
+    this.limiter = new ConcurrencyLimiter(concurrencyLimit);
+  }
+
   private buildUrl(path: string, params?: Record<string, string | number>): string {
     const base = getConfiguredBaseUrl();
     if (!base) {
@@ -70,22 +99,38 @@ export class PokeApiClient {
 
   async fetchPokemon(idOrName: string): Promise<UpstreamPokemon> {
     const normalized = idOrName.trim().toLowerCase();
-    const data = await this.getJson(this.buildUrl(`pokemon/${encodeURIComponent(normalized)}`));
-
-    try {
-      return mapPokeApiPokemon(data);
-    } catch (error) {
-      if (error instanceof UpstreamDataError) {
-        throw new BadGatewayException('Malformed PokeAPI response');
-      }
-      throw error;
-    }
+    return readThroughCache(
+      this.cache,
+      upstreamPokemonCacheKey(normalized),
+      this.cacheTtl.detail,
+      async () => {
+        const data = await this.getJson(this.buildUrl(`pokemon/${encodeURIComponent(normalized)}`));
+        try {
+          return mapPokeApiPokemon(data);
+        } catch (error) {
+          if (error instanceof UpstreamDataError) {
+            throw new BadGatewayException('Malformed PokeAPI response');
+          }
+          throw error;
+        }
+      },
+    );
   }
 
-  async fetchPokemonList(): Promise<UpstreamPokemon[]> {
-    const data = await this.getJson(this.buildUrl('pokemon', { limit: DEFAULT_POKEMON_LIMIT }));
-    const list = parseOrFail(pokeApiListSchema, data);
-    return Promise.all(list.results.map((result) => this.fetchPokemon(result.name)));
+  async fetchPokemonList({ limit, offset }: PaginationQuery): Promise<UpstreamPokemonPage> {
+    return readThroughCache(
+      this.cache,
+      upstreamPokemonListCacheKey(limit, offset),
+      this.cacheTtl.list,
+      async () => {
+        const data = await this.getJson(this.buildUrl('pokemon', { limit, offset }));
+        const list = parseOrFail(pokeApiListSchema, data);
+        const pokemon = await Promise.all(
+          list.results.map((result) => this.limiter.run(() => this.fetchPokemon(result.name))),
+        );
+        return { count: list.count, pokemon };
+      },
+    );
   }
 
   async fetchTypes(): Promise<{ name: string; url: string }[]> {
@@ -94,7 +139,7 @@ export class PokeApiClient {
 
     return Promise.all(
       list.results.map(async (type) => {
-        const detailData = await this.getJson(type.url);
+        const detailData = await this.limiter.run(() => this.getJson(type.url));
         const detail = parseOrFail(pokeApiTypeDetailSchema, detailData);
         const name = detail.name.trim().toLowerCase();
         if (!name) throw new BadGatewayException('Malformed PokeAPI response');

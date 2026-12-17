@@ -28,10 +28,10 @@ This API provides comprehensive access to Pokémon data:
 
 | Method | Endpoint                      | Description                                   |
 | ------ | ----------------------------- | --------------------------------------------- |
-| GET    | `/pokemon`                    | List local Pokemon                            |
+| GET    | `/pokemon`                    | List local Pokemon (paginated)                |
 | GET    | `/pokemon/:id`                | Get local Pokemon by MongoDB id               |
 | GET    | `/pokemon/name/:name`         | Get local Pokemon by name                     |
-| GET    | `/pokemon/upstream`           | List upstream Pokemon from PokeAPI            |
+| GET    | `/pokemon/upstream`           | List upstream Pokemon from PokeAPI (paginated) |
 | GET    | `/pokemon/upstream/:idOrName` | Get upstream Pokemon by PokeAPI id or name    |
 | POST   | `/pokemon`                    | Create a new local Pokemon                    |
 | PATCH  | `/pokemon/:id`                | Update a local Pokemon                        |
@@ -39,6 +39,21 @@ This API provides comprehensive access to Pokémon data:
 | GET    | `/type`                       | List all Pokemon Types                        |
 | GET    | `/type/:id`                   | Get Pokemon Type by MongoDB id                |
 | POST   | `/seeder`                     | Seed Pokemon Types from PokeAPI               |
+
+### Pagination
+
+`GET /pokemon` and `GET /pokemon/upstream` accept `limit` and `offset` query parameters and return:
+
+```json
+{
+  "data": [],
+  "total": 0,
+  "limit": 20,
+  "offset": 0
+}
+```
+
+`limit` defaults to 20 and must be between 1 and 100; `offset` defaults to 0 and must be non-negative. Invalid values return 400. Local Pokemon are ordered by name ascending; Upstream Pokemon keep PokeAPI order.
 
 ### Tech Stack
 
@@ -85,7 +100,7 @@ TOTAL_POKEMONS=1281
 PORT=3000
 ```
 
-`MONGODB_URI`, `BASE_URL`, `TOTAL_POKEMONS`, and `SEEDER_API_KEY` are required and validated at startup. `BASE_URL` must be an http(s) URL, and `TOTAL_POKEMONS` must be a positive integer.
+`MONGODB_URI`, `BASE_URL`, `CORS_ORIGIN`, `TOTAL_POKEMONS`, and `SEEDER_API_KEY` are required and validated at startup. `BASE_URL` and `CORS_ORIGIN` must be http(s) URLs, and `TOTAL_POKEMONS` must be a positive integer.
 
 Seeding uses a MongoDB transaction, so `MONGODB_URI` must point at a replica-set-capable deployment (MongoDB Atlas or a self-hosted replica set). Standalone MongoDB cannot run the seeder.
 

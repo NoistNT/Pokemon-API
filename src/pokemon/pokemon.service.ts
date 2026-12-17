@@ -3,12 +3,13 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, QueryFilter } from 'mongoose';
 import { PokeApiClient } from '../pokeapi/pokeapi.client';
 import { handleError, sanitizedString } from '../lib/utils';
-import { assertObjectId } from '../lib/validation';
+import { assertObjectId, PaginationQuery } from '../lib/validation';
 import { Pokemon } from '../schemas/pokemon.schema';
 import { Type } from '../schemas/type.schema';
 import { CreatePokemonDto } from './dto/create-pokemon.dto';
 import { UpdatePokemonDto } from './dto/update-pokemon.dto';
 import {
+  PaginatedPokemonResponse,
   PokemonRecord,
   PokemonResponseDto,
   PokemonTypeRecord,
@@ -80,14 +81,18 @@ export class PokemonService {
     }
   }
 
-  async findAll(): Promise<PokemonResponseDto[]> {
+  async findAll({ limit, offset }: PaginationQuery): Promise<PaginatedPokemonResponse> {
     try {
-      const pokemons = (await this.pokemonModel
-        .find()
-        .populate('types')
-        .lean()
-        .exec()) as unknown as PokemonRecord[];
-      return pokemons.map(toPokemonResponse);
+      const [total, pokemons] = await Promise.all([
+        this.pokemonModel.countDocuments().exec(),
+        this.pokemonModel.find().sort({ name: 1 }).skip(offset).limit(limit).populate('types').lean().exec(),
+      ]);
+      return {
+        data: (pokemons as unknown as PokemonRecord[]).map(toPokemonResponse),
+        total,
+        limit,
+        offset,
+      };
     } catch (error) {
       return handleError(error, 'Failed to retrieve Pokemons from database');
     }
@@ -147,10 +152,15 @@ export class PokemonService {
     }
   }
 
-  async findAllUpstream(): Promise<PokemonResponseDto[]> {
+  async findAllUpstream({ limit, offset }: PaginationQuery): Promise<PaginatedPokemonResponse> {
     try {
-      const pokemon = await this.pokeApiClient.fetchPokemonList();
-      return pokemon.map(toUpstreamPokemonResponse);
+      const { count, pokemon } = await this.pokeApiClient.fetchPokemonList({ limit, offset });
+      return {
+        data: pokemon.map(toUpstreamPokemonResponse),
+        total: count,
+        limit,
+        offset,
+      };
     } catch (error) {
       return handleError(error, 'Failed to retrieve Pokemon from PokeAPI');
     }

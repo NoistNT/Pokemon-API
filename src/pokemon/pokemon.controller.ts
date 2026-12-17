@@ -1,6 +1,23 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { RateLimit } from '../lib/rate-limit';
 import { ZodValidationPipe } from '../lib/zod.pipe';
-import { objectIdSchema, pokemonIdOrNameSchema } from '../lib/validation';
+import {
+  objectIdSchema,
+  paginationQuerySchema,
+  PaginationQuery,
+  pokemonIdOrNameSchema,
+} from '../lib/validation';
 import { CreatePokemonDto, createPokemonSchema } from './dto/create-pokemon.dto';
 import { UpdatePokemonDto, updatePokemonSchema } from './dto/update-pokemon.dto';
 import { PokemonService } from './pokemon.service';
@@ -11,13 +28,14 @@ export class PokemonController {
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
+  @RateLimit('write')
   create(@Body(new ZodValidationPipe(createPokemonSchema)) createPokemonDto: CreatePokemonDto) {
     return this.pokemonService.create(createPokemonDto);
   }
 
   @Get()
-  findAll() {
-    return this.pokemonService.findAll();
+  findAll(@Query(new ZodValidationPipe(paginationQuerySchema)) query: PaginationQuery) {
+    return this.pokemonService.findAll(query);
   }
 
   @Get('name/:name')
@@ -26,11 +44,13 @@ export class PokemonController {
   }
 
   @Get('upstream')
-  findAllUpstream() {
-    return this.pokemonService.findAllUpstream();
+  @RateLimit('upstream')
+  findAllUpstream(@Query(new ZodValidationPipe(paginationQuerySchema)) query: PaginationQuery) {
+    return this.pokemonService.findAllUpstream(query);
   }
 
   @Get('upstream/:idOrName')
+  @RateLimit('upstream')
   findUpstream(@Param('idOrName', new ZodValidationPipe(pokemonIdOrNameSchema)) idOrName: string) {
     return this.pokemonService.findUpstream(idOrName);
   }
@@ -41,6 +61,7 @@ export class PokemonController {
   }
 
   @Patch(':id')
+  @RateLimit('write')
   update(
     @Param('id', new ZodValidationPipe(objectIdSchema)) id: string,
     @Body(new ZodValidationPipe(updatePokemonSchema)) updatePokemonDto: UpdatePokemonDto,
@@ -50,6 +71,7 @@ export class PokemonController {
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @RateLimit('write')
   async remove(@Param('id', new ZodValidationPipe(objectIdSchema)) id: string) {
     await this.pokemonService.remove(id);
   }

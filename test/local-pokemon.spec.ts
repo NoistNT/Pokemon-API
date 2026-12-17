@@ -151,24 +151,77 @@ describe('Local Pokemon', () => {
   });
 
   describe('GET /pokemon', () => {
-    it('lists local Pokemon as normalized DTOs', async () => {
+    it('lists local Pokemon as normalized DTOs in name order with pagination metadata', async () => {
       await createPokemon({ name: 'Charmander', types: ['fire'] });
       await createPokemon({ name: 'Bulbasaur', types: ['grass'] });
 
       const res = await request(app.getHttpServer()).get('/pokemon');
 
       expect(res.status).toBe(200);
-      expect(res.body).toHaveLength(2);
-      expect(res.body.map((p: { name: string }) => p.name).sort()).toEqual(['bulbasaur', 'charmander']);
-      expect(res.body[0]).toMatchObject({ id: expect.any(String), pokeapiId: null, userCreated: true });
-      expect(res.body[0]).not.toHaveProperty('_id');
+      expect(res.body).toMatchObject({ total: 2, limit: 20, offset: 0 });
+      expect(res.body.data.map((p: { name: string }) => p.name)).toEqual(['bulbasaur', 'charmander']);
+      expect(res.body.data[0]).toMatchObject({
+        id: expect.any(String),
+        pokeapiId: null,
+        userCreated: true,
+      });
+      expect(res.body.data[0]).not.toHaveProperty('_id');
     });
 
-    it('returns an empty array when there are no local Pokemon', async () => {
+    it('returns an empty page when there are no local Pokemon', async () => {
       const res = await request(app.getHttpServer()).get('/pokemon');
 
       expect(res.status).toBe(200);
-      expect(res.body).toEqual([]);
+      expect(res.body).toEqual({ data: [], total: 0, limit: 20, offset: 0 });
+    });
+
+    it('paginates by limit and offset while keeping name order', async () => {
+      for (const name of ['Squirtle', 'Charmander', 'Pikachu', 'Bulbasaur', 'Eevee']) {
+        await createPokemon({ name });
+      }
+
+      const res = await request(app.getHttpServer()).get('/pokemon?limit=2&offset=1');
+
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ total: 5, limit: 2, offset: 1 });
+      expect(res.body.data.map((p: { name: string }) => p.name)).toEqual(['charmander', 'eevee']);
+    });
+
+    it('accepts the maximum limit of 100', async () => {
+      const res = await request(app.getHttpServer()).get('/pokemon?limit=100');
+
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ data: [], total: 0, limit: 100, offset: 0 });
+    });
+
+    it.each([
+      ['zero limit', 'limit=0'],
+      ['fractional limit', 'limit=1.5'],
+      ['non-numeric limit', 'limit=abc'],
+      ['empty limit', 'limit='],
+      ['over max limit', 'limit=101'],
+      ['repeated limit', 'limit=1&limit=2'],
+      ['negative offset', 'offset=-1'],
+      ['fractional offset', 'offset=1.5'],
+      ['non-numeric offset', 'offset=abc'],
+      ['empty offset', 'offset='],
+    ])('rejects %s with 400', async (_label, query) => {
+      const res = await request(app.getHttpServer()).get(`/pokemon?${query}`);
+
+      expect(res.status).toBe(400);
+    });
+
+    it('does not cache Local Pokemon list reads', async () => {
+      const first = await request(app.getHttpServer()).get('/pokemon');
+      expect(first.body.total).toBe(0);
+
+      await createPokemon({ name: 'Pikachu' });
+      const second = await request(app.getHttpServer()).get('/pokemon');
+      expect(second.body).toMatchObject({ total: 1, limit: 20, offset: 0 });
+
+      await pokemonModel.deleteMany({});
+      const third = await request(app.getHttpServer()).get('/pokemon');
+      expect(third.body.total).toBe(0);
     });
   });
 

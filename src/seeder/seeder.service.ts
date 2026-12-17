@@ -1,3 +1,4 @@
+import { Cache } from '@nestjs/cache-manager';
 import { BadGatewayException, ConflictException, HttpStatus, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
@@ -6,6 +7,7 @@ import { handleError } from '../lib/utils';
 import { PokeApiClient } from '../pokeapi/pokeapi.client';
 import { Pokemon } from '../schemas/pokemon.schema';
 import { Type, createTypeSchema } from '../schemas/type.schema';
+import { advanceTypeCacheGeneration } from '../type/type-cache';
 import { SeedResponse } from './entities/seeder.entity';
 
 const fetchedTypesSchema = z.array(createTypeSchema).min(1);
@@ -16,6 +18,7 @@ export class SeederService {
     @InjectModel('Type') private readonly typeModel: Model<Type>,
     @InjectModel('Pokemon') private readonly pokemonModel: Model<Pokemon>,
     private readonly pokeApiClient: PokeApiClient,
+    private readonly cache: Cache,
   ) {}
 
   private async getValidatedTypes(): Promise<{ name: string; url: string }[]> {
@@ -75,6 +78,8 @@ export class SeederService {
             await this.typeModel.insertMany(newTypes, { session });
           }
         });
+
+        await advanceTypeCacheGeneration(this.cache);
 
         return {
           status: HttpStatus.CREATED,
