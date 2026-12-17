@@ -5,6 +5,7 @@
   "author": "NoistNT",
   "private": true,
   "license": "UNLICENSED",
+  "packageManager": "pnpm@12.29.0",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\" \"vitest.config.mts\"",
