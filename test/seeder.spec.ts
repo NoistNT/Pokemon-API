@@ -1,3 +1,4 @@
+import { Cache } from '@nestjs/cache-manager';
 import { INestApplication } from '@nestjs/common';
 import { getModelToken, MongooseModule } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
@@ -6,9 +7,10 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { Model, Types } from 'mongoose';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PokemonModule } from '../src/pokemon/pokemon.module';
 import { SeederModule } from '../src/seeder/seeder.module';
 import { TypeModule } from '../src/type/type.module';
-import { BASE_URL } from './fixtures/pokeapi.fixtures';
+import { BASE_URL, createRawPikachu } from './fixtures/pokeapi.fixtures';
 
 const API_KEY = 'seeder-test-key';
 
@@ -24,11 +26,13 @@ interface StoredPokemon {
 
 describe('Seeder', () => {
   let app: INestApplication;
+  let cache: Cache;
   let mongo: MongoMemoryReplSet;
   let typeModel: Model<StoredType>;
   let pokemonModel: Model<StoredPokemon>;
   const originalBaseUrl = process.env.BASE_URL;
   const originalSeederKey = process.env.SEEDER_API_KEY;
+  const rawPikachu = createRawPikachu();
 
   const mockTypeApi = () => {
     vi.mocked(axios.get).mockImplementation(async (url: string) => {
@@ -58,13 +62,14 @@ describe('Seeder', () => {
     process.env.SEEDER_API_KEY = API_KEY;
     mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
     const moduleRef = await Test.createTestingModule({
-      imports: [MongooseModule.forRoot(mongo.getUri()), SeederModule, TypeModule],
+      imports: [MongooseModule.forRoot(mongo.getUri()), SeederModule, TypeModule, PokemonModule],
     }).compile();
 
     app = moduleRef.createNestApplication();
     await app.init();
     typeModel = app.get(getModelToken('Type'));
     pokemonModel = app.get(getModelToken('Pokemon'));
+    cache = app.get(Cache);
   });
 
   afterAll(async () => {
@@ -77,6 +82,7 @@ describe('Seeder', () => {
   });
 
   beforeEach(async () => {
+    await cache.clear();
     await pokemonModel.deleteMany({});
     await typeModel.deleteMany({});
     await typeModel.insertMany([{ name: 'old', url: 'https://example.com/old-type/' }]);
@@ -229,5 +235,71 @@ describe('Seeder', () => {
       name: 'old',
       url: 'https://example.com/old-type/',
     });
+  });
+
+  it('serves fresh Pokemon Type reads after Seeding despite a primed cache', async () => {
+    const before = await request(app.getHttpServer()).get('/type');
+    expect(before.body).toEqual([
+      expect.objectContaining({ name: 'old', url: 'https://example.com/old-type/' }),
+    ]);
+    mockTypeApi();
+
+    const res = await seedRequest();
+
+    expect(res.status).toBe(201);
+    const list = await request(app.getHttpServer()).get('/type');
+    expect(list.status).toBe(200);
+    expect(list.body).toHaveLength(2);
+    expect(list.body.map((type: { name: string }) => type.name).sort()).toEqual(['fire', 'water']);
+    const fire = list.body.find((type: { name: string }) => type.name === 'fire');
+    const single = await request(app.getHttpServer()).get(`/type/${fire.id}`);
+    expect(single.status).toBe(200);
+    expect(single.body).toEqual(fire);
+  });
+
+  it('preserves cached Upstream Pokemon reads across Seeding', async () => {
+    vi.mocked(axios.get).mockImplementation(async (url: string) => {
+      if (url === `${BASE_URL}/pokemon/pikachu`) return { data: rawPikachu };
+      if (url === `${BASE_URL}/type`) {
+        return {
+          data: {
+            results: [
+              { name: 'fire', url: `${BASE_URL}/type/10/` },
+              { name: 'water', url: `${BASE_URL}/type/11/` },
+            ],
+          },
+        };
+      }
+      if (url === `${BASE_URL}/type/10/`) return { data: { name: 'fire' } };
+      if (url === `${BASE_URL}/type/11/`) return { data: { name: 'water' } };
+      throw new Error(`Unexpected URL ${url}`);
+    });
+
+    const first = await request(app.getHttpServer()).get('/pokemon/upstream/pikachu');
+    expect(first.status).toBe(200);
+
+    expect((await seedRequest()).status).toBe(201);
+    vi.mocked(axios.get).mockClear();
+
+    const second = await request(app.getHttpServer()).get('/pokemon/upstream/pikachu');
+
+    expect(second.status).toBe(200);
+    expect(second.body).toEqual(first.body);
+    expect(axios.get).not.toHaveBeenCalled();
+  });
+
+  it('keeps cached Pokemon Type reads valid when Seeding fails', async () => {
+    const before = await request(app.getHttpServer()).get('/type');
+    expect(before.body[0].url).toBe('https://example.com/old-type/');
+    await typeModel.updateMany({ name: 'old' }, { $set: { url: 'https://example.com/changed/' } });
+    vi.mocked(axios.get).mockRejectedValue(new Error('PokeAPI unavailable'));
+
+    const res = await seedRequest();
+
+    expect(res.status).toBe(502);
+    const after = await request(app.getHttpServer()).get('/type');
+    expect(after.status).toBe(200);
+    expect(after.body).toEqual(before.body);
+    expect(after.body[0].url).toBe('https://example.com/old-type/');
   });
 });

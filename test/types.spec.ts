@@ -1,3 +1,4 @@
+import { Cache } from '@nestjs/cache-manager';
 import { INestApplication } from '@nestjs/common';
 import { getModelToken, MongooseModule } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
@@ -5,10 +6,14 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Model } from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { TYPE_CACHE_TTL } from '../src/type/type-cache';
 import { TypeModule } from '../src/type/type.module';
+
+const TEST_CACHE_TTL_MS = 500;
 
 describe('Pokemon Types', () => {
   let app: INestApplication;
+  let cache: Cache;
   let mongo: MongoMemoryServer;
   let typeModel: Model<unknown>;
 
@@ -16,11 +21,15 @@ describe('Pokemon Types', () => {
     mongo = await MongoMemoryServer.create();
     const moduleRef = await Test.createTestingModule({
       imports: [MongooseModule.forRoot(mongo.getUri()), TypeModule],
-    }).compile();
+    })
+      .overrideProvider(TYPE_CACHE_TTL)
+      .useValue(TEST_CACHE_TTL_MS)
+      .compile();
 
     app = moduleRef.createNestApplication();
     await app.init();
     typeModel = app.get(getModelToken('Type'));
+    cache = app.get(Cache);
   });
 
   afterAll(async () => {
@@ -29,6 +38,7 @@ describe('Pokemon Types', () => {
   });
 
   beforeEach(async () => {
+    await cache.clear();
     await typeModel.deleteMany({});
     await typeModel.insertMany([
       { name: 'fire', url: 'https://pokeapi.co/api/v2/type/10/' },
@@ -80,5 +90,56 @@ describe('Pokemon Types', () => {
     const res = await request(app.getHttpServer()).get('/type/507f1f77bcf86cd799439011');
 
     expect(res.status).toBe(404);
+  });
+
+  it('serves cached Pokemon Type list reads', async () => {
+    const first = await request(app.getHttpServer()).get('/type');
+    expect(first.status).toBe(200);
+    expect(first.body).toHaveLength(2);
+
+    await typeModel.deleteMany({});
+    const second = await request(app.getHttpServer()).get('/type');
+
+    expect(second.status).toBe(200);
+    expect(second.body).toEqual(first.body);
+  });
+
+  it('serves cached Pokemon Type single reads', async () => {
+    const type = await typeModel.findOne({ name: 'fire' }).lean().exec();
+    const id = (type as { _id: { toString: () => string } })._id.toString();
+
+    const first = await request(app.getHttpServer()).get(`/type/${id}`);
+    expect(first.status).toBe(200);
+
+    await typeModel.deleteMany({});
+    const second = await request(app.getHttpServer()).get(`/type/${id}`);
+
+    expect(second.status).toBe(200);
+    expect(second.body).toEqual(first.body);
+  });
+
+  it('does not cache Pokemon Type 404 responses', async () => {
+    const id = '507f1f77bcf86cd799439011';
+
+    const missing = await request(app.getHttpServer()).get(`/type/${id}`);
+    expect(missing.status).toBe(404);
+
+    await typeModel.insertMany([{ _id: id, name: 'grass', url: 'https://pokeapi.co/api/v2/type/12/' }]);
+    const found = await request(app.getHttpServer()).get(`/type/${id}`);
+
+    expect(found.status).toBe(200);
+    expect(found.body).toMatchObject({ id, name: 'grass' });
+  });
+
+  it('refetches Pokemon Type reads after cache TTL expiry', async () => {
+    const first = await request(app.getHttpServer()).get('/type');
+    expect(first.body).toHaveLength(2);
+
+    await typeModel.deleteMany({});
+    await new Promise((resolve) => setTimeout(resolve, TEST_CACHE_TTL_MS + 100));
+    const second = await request(app.getHttpServer()).get('/type');
+
+    expect(second.status).toBe(200);
+    expect(second.body).toEqual([]);
   });
 });
