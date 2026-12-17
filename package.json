@@ -28,6 +28,8 @@
     "@nestjs/throttler": "6.8.0",
     "axios": "^1.22.0",
     "cache-manager": "7.2.9",
+    "compression": "1.8.2",
+    "helmet": "9.0.0",
     "mongoose": "^9.13.6",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
@@ -35,6 +37,7 @@
   },
   "devDependencies": {
     "@nestjs/testing": "^12.7.2",
+    "@types/compression": "1.8.1",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.12",
     "@types/supertest": "^7.2.1",

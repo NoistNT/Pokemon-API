@@ -100,7 +100,7 @@ TOTAL_POKEMONS=1281
 PORT=3000
 ```
 
-`MONGODB_URI`, `BASE_URL`, `TOTAL_POKEMONS`, and `SEEDER_API_KEY` are required and validated at startup. `BASE_URL` must be an http(s) URL, and `TOTAL_POKEMONS` must be a positive integer.
+`MONGODB_URI`, `BASE_URL`, `CORS_ORIGIN`, `TOTAL_POKEMONS`, and `SEEDER_API_KEY` are required and validated at startup. `BASE_URL` and `CORS_ORIGIN` must be http(s) URLs, and `TOTAL_POKEMONS` must be a positive integer.
 
 Seeding uses a MongoDB transaction, so `MONGODB_URI` must point at a replica-set-capable deployment (MongoDB Atlas or a self-hosted replica set). Standalone MongoDB cannot run the seeder.
 

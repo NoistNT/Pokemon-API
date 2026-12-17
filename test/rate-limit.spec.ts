@@ -19,7 +19,7 @@ describe('Rate limiting', () => {
   let app: NestExpressApplication;
   let mongo: MongoMemoryServer;
   const originalEnv: Record<string, string | undefined> = {};
-  const envKeys = ['MONGODB_URI', 'BASE_URL', 'TOTAL_POKEMONS', 'SEEDER_API_KEY'];
+  const envKeys = ['MONGODB_URI', 'BASE_URL', 'CORS_ORIGIN', 'TOTAL_POKEMONS', 'SEEDER_API_KEY'];
 
   const req = {
     get: (path: string, ip: string) => request(app.getHttpServer()).get(path).set('X-Forwarded-For', ip),
@@ -34,6 +34,7 @@ describe('Rate limiting', () => {
     mongo = await MongoMemoryServer.create();
     process.env.MONGODB_URI = mongo.getUri();
     process.env.BASE_URL = BASE_URL;
+    process.env.CORS_ORIGIN = 'https://pokewiki.example.com';
     process.env.TOTAL_POKEMONS = '1281';
     process.env.SEEDER_API_KEY = 'rate-limit-test-key';
 
