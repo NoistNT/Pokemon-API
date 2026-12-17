@@ -1,8 +1,10 @@
-import { BadGatewayException, Injectable, NotFoundException } from '@nestjs/common';
+import { Cache } from '@nestjs/cache-manager';
+import { BadGatewayException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import axios from 'axios';
 import { z } from 'zod';
 import { POKEAPI_REQUEST_TIMEOUT_MS } from '../lib/constants';
 import { getConfiguredBaseUrl, isValidUrlForApi } from '../lib/utils';
+import { POKEAPI_CACHE_TTL, PokeApiCacheTtl } from './pokeapi-cache';
 import { mapPokeApiPokemon, UpstreamDataError, UpstreamPokemon } from './pokeapi.mapper';
 
 const pokeApiListSchema = z.object({
@@ -37,6 +39,11 @@ function parseOrFail<T>(schema: z.ZodType<T>, data: unknown): T {
 
 @Injectable()
 export class PokeApiClient {
+  constructor(
+    private readonly cache: Cache,
+    @Inject(POKEAPI_CACHE_TTL) private readonly cacheTtl: PokeApiCacheTtl,
+  ) {}
+
   private buildUrl(path: string, params?: Record<string, string | number>): string {
     const base = getConfiguredBaseUrl();
     if (!base) {
@@ -73,26 +80,39 @@ export class PokeApiClient {
 
   async fetchPokemon(idOrName: string): Promise<UpstreamPokemon> {
     const normalized = idOrName.trim().toLowerCase();
-    const data = await this.getJson(this.buildUrl(`pokemon/${encodeURIComponent(normalized)}`));
+    const cacheKey = `pokeapi:pokemon:${normalized}`;
+    const cached = await this.cache.get<UpstreamPokemon>(cacheKey);
+    if (cached !== undefined) return cached;
 
+    const data = await this.getJson(this.buildUrl(`pokemon/${encodeURIComponent(normalized)}`));
+    let pokemon: UpstreamPokemon;
     try {
-      return mapPokeApiPokemon(data);
+      pokemon = mapPokeApiPokemon(data);
     } catch (error) {
       if (error instanceof UpstreamDataError) {
         throw new BadGatewayException('Malformed PokeAPI response');
       }
       throw error;
     }
+
+    await this.cache.set(cacheKey, pokemon, this.cacheTtl.detail);
+    return pokemon;
   }
 
   async fetchPokemonList(
     limit: number,
     offset: number,
   ): Promise<{ count: number; pokemon: UpstreamPokemon[] }> {
+    const cacheKey = `pokeapi:pokemon-list:${limit}:${offset}`;
+    const cached = await this.cache.get<{ count: number; pokemon: UpstreamPokemon[] }>(cacheKey);
+    if (cached !== undefined) return cached;
+
     const data = await this.getJson(this.buildUrl('pokemon', { limit, offset }));
     const list = parseOrFail(pokeApiListSchema, data);
     const pokemon = await Promise.all(list.results.map((result) => this.fetchPokemon(result.name)));
-    return { count: list.count, pokemon };
+    const page = { count: list.count, pokemon };
+    await this.cache.set(cacheKey, page, this.cacheTtl.list);
+    return page;
   }
 
   async fetchTypes(): Promise<{ name: string; url: string }[]> {

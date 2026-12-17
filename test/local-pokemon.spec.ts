@@ -210,6 +210,19 @@ describe('Local Pokemon', () => {
 
       expect(res.status).toBe(400);
     });
+
+    it('does not cache Local Pokemon list reads', async () => {
+      const first = await request(app.getHttpServer()).get('/pokemon');
+      expect(first.body.total).toBe(0);
+
+      await createPokemon({ name: 'Pikachu' });
+      const second = await request(app.getHttpServer()).get('/pokemon');
+      expect(second.body).toMatchObject({ total: 1, limit: 20, offset: 0 });
+
+      await pokemonModel.deleteMany({});
+      const third = await request(app.getHttpServer()).get('/pokemon');
+      expect(third.body.total).toBe(0);
+    });
   });
 
   describe('GET /pokemon/:id', () => {

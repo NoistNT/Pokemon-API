@@ -1,3 +1,4 @@
+import { Cache } from '@nestjs/cache-manager';
 import { INestApplication } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
@@ -6,6 +7,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PokemonModule } from '../src/pokemon/pokemon.module';
+import { POKEAPI_CACHE_TTL } from '../src/pokeapi/pokeapi-cache';
 import { BASE_URL, createRawBulbasaur, createRawPikachu } from './fixtures/pokeapi.fixtures';
 
 const rawPikachu = createRawPikachu();
@@ -51,8 +53,11 @@ const axiosFailure = (status?: number) =>
     config: {},
   });
 
+const TEST_CACHE_TTL_MS = 500;
+
 describe('Upstream Pokemon', () => {
   let app: INestApplication;
+  let cache: Cache;
   let mongo: MongoMemoryServer;
   const originalBaseUrl = process.env.BASE_URL;
 
@@ -61,10 +66,14 @@ describe('Upstream Pokemon', () => {
     mongo = await MongoMemoryServer.create();
     const moduleRef = await Test.createTestingModule({
       imports: [MongooseModule.forRoot(mongo.getUri()), PokemonModule],
-    }).compile();
+    })
+      .overrideProvider(POKEAPI_CACHE_TTL)
+      .useValue({ detail: TEST_CACHE_TTL_MS, list: TEST_CACHE_TTL_MS })
+      .compile();
 
     app = moduleRef.createNestApplication();
     await app.init();
+    cache = app.get(Cache);
   });
 
   afterAll(async () => {
@@ -74,7 +83,8 @@ describe('Upstream Pokemon', () => {
     else process.env.BASE_URL = originalBaseUrl;
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await cache.clear();
     vi.spyOn(axios, 'get');
   });
 
@@ -188,6 +198,127 @@ describe('Upstream Pokemon', () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual(expectedPikachu);
+  });
+
+  it('serves repeated Upstream Pokemon detail reads from cache for the same normalized lookup', async () => {
+    vi.mocked(axios.get).mockImplementation(async (url: string) => {
+      if (url === `${BASE_URL}/pokemon/pikachu`) return { data: rawPikachu };
+      throw new Error(`Unexpected URL ${url}`);
+    });
+
+    const first = await request(app.getHttpServer()).get('/pokemon/upstream/PIKACHU');
+    const second = await request(app.getHttpServer()).get('/pokemon/upstream/pikachu');
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(second.body).toEqual(expectedPikachu);
+    expect(axios.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('caches Upstream Pokemon list pages by limit and offset', async () => {
+    vi.mocked(axios.get).mockImplementation(async (url: string) => {
+      if (url === `${BASE_URL}/pokemon?limit=20&offset=0`) {
+        return {
+          data: {
+            count: 2,
+            next: null,
+            previous: null,
+            results: [{ name: 'pikachu' }, { name: 'bulbasaur' }],
+          },
+        };
+      }
+      if (url === `${BASE_URL}/pokemon/pikachu`) return { data: rawPikachu };
+      if (url === `${BASE_URL}/pokemon/bulbasaur`) return { data: rawBulbasaur };
+      throw new Error(`Unexpected URL ${url}`);
+    });
+
+    const first = await request(app.getHttpServer()).get('/pokemon/upstream');
+    const second = await request(app.getHttpServer()).get('/pokemon/upstream');
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(second.body).toEqual(first.body);
+    expect(axios.get).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not collide cache entries for different detail lookups or list pages', async () => {
+    vi.mocked(axios.get).mockImplementation(async (url: string) => {
+      if (url === `${BASE_URL}/pokemon/25`) return { data: rawPikachu };
+      if (url === `${BASE_URL}/pokemon/pikachu`) return { data: rawPikachu };
+      if (url === `${BASE_URL}/pokemon?limit=2&offset=0`) {
+        return { data: { count: 2, next: null, previous: null, results: [{ name: 'pikachu' }] } };
+      }
+      if (url === `${BASE_URL}/pokemon?limit=2&offset=1`) {
+        return { data: { count: 2, next: null, previous: null, results: [{ name: 'bulbasaur' }] } };
+      }
+      if (url === `${BASE_URL}/pokemon/bulbasaur`) return { data: rawBulbasaur };
+      throw new Error(`Unexpected URL ${url}`);
+    });
+
+    expect((await request(app.getHttpServer()).get('/pokemon/upstream/25')).status).toBe(200);
+    expect((await request(app.getHttpServer()).get('/pokemon/upstream/pikachu')).status).toBe(200);
+    expect((await request(app.getHttpServer()).get('/pokemon/upstream?limit=2&offset=0')).status).toBe(200);
+    expect((await request(app.getHttpServer()).get('/pokemon/upstream?limit=2&offset=1')).status).toBe(200);
+
+    expect(vi.mocked(axios.get).mock.calls.map(([url]) => url)).toEqual(
+      expect.arrayContaining([
+        `${BASE_URL}/pokemon/25`,
+        `${BASE_URL}/pokemon/pikachu`,
+        `${BASE_URL}/pokemon?limit=2&offset=0`,
+        `${BASE_URL}/pokemon?limit=2&offset=1`,
+      ]),
+    );
+  });
+
+  it('does not cache Upstream Pokemon 404 or 502 responses', async () => {
+    vi.mocked(axios.get).mockRejectedValueOnce(axiosFailure(404)).mockResolvedValueOnce({ data: rawPikachu });
+
+    const missing = await request(app.getHttpServer()).get('/pokemon/upstream/pikachu');
+    const found = await request(app.getHttpServer()).get('/pokemon/upstream/pikachu');
+
+    expect(missing.status).toBe(404);
+    expect(found.status).toBe(200);
+    expect(axios.get).toHaveBeenCalledTimes(2);
+
+    vi.mocked(axios.get).mockReset();
+    vi.mocked(axios.get)
+      .mockResolvedValueOnce({ data: { id: 25, name: 'pikachu' } })
+      .mockResolvedValueOnce({ data: rawPikachu });
+
+    const failed = await request(app.getHttpServer()).get('/pokemon/upstream/25');
+    const recovered = await request(app.getHttpServer()).get('/pokemon/upstream/25');
+
+    expect(failed.status).toBe(502);
+    expect(recovered.status).toBe(200);
+    expect(axios.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not cache malformed Upstream Pokemon list responses', async () => {
+    vi.mocked(axios.get)
+      .mockResolvedValueOnce({ data: { results: [{ name: 'pikachu' }] } })
+      .mockResolvedValueOnce({
+        data: { count: 0, next: null, previous: null, results: [] },
+      });
+
+    const failed = await request(app.getHttpServer()).get('/pokemon/upstream');
+    const recovered = await request(app.getHttpServer()).get('/pokemon/upstream');
+
+    expect(failed.status).toBe(502);
+    expect(recovered.status).toBe(200);
+    expect(axios.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('refetches Upstream Pokemon detail reads after cache TTL expiry', async () => {
+    vi.mocked(axios.get).mockImplementation(async (url: string) => {
+      if (url === `${BASE_URL}/pokemon/pikachu`) return { data: rawPikachu };
+      throw new Error(`Unexpected URL ${url}`);
+    });
+
+    expect((await request(app.getHttpServer()).get('/pokemon/upstream/pikachu')).status).toBe(200);
+    await new Promise((resolve) => setTimeout(resolve, TEST_CACHE_TTL_MS + 100));
+    expect((await request(app.getHttpServer()).get('/pokemon/upstream/pikachu')).status).toBe(200);
+
+    expect(axios.get).toHaveBeenCalledTimes(2);
   });
 
   it.each(['0', '-1', 'pikachu!', 'bad_name'])(
