@@ -47,12 +47,23 @@ export const handleError = (error: unknown, defaultMessage: string): never => {
 };
 
 export const isValidUrlForApi = (url: string): boolean => {
+  const base = process.env.BASE_URL;
+  if (!base) return false;
+
   try {
+    const parsedBase = new URL(base);
     const parsedUrl = new URL(url);
-    if (!process.env.BASE_URL || !parsedUrl.href.startsWith(process.env.BASE_URL)) return false;
-    return true;
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  } catch (error) {
+    if (!['http:', 'https:'].includes(parsedBase.protocol)) return false;
+    if (parsedUrl.username || parsedUrl.password) return false;
+    if (parsedUrl.protocol !== parsedBase.protocol || parsedUrl.host !== parsedBase.host) {
+      return false;
+    }
+
+    const basePath = parsedBase.pathname.replace(/\/+$/, '');
+    return (
+      parsedUrl.pathname === basePath || parsedUrl.pathname.startsWith(`${basePath}/`)
+    );
+  } catch {
     return false;
   }
 };

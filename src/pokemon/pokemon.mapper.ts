@@ -1,7 +1,8 @@
 import { Types } from 'mongoose';
+import type { UpstreamPokemon } from '../pokeapi/pokeapi.mapper';
 
 export interface PokemonTypeDto {
-  id: string;
+  id: string | null;
   name: string;
 }
 
@@ -56,5 +57,22 @@ export function toPokemonResponse(pokemon: PokemonRecord): PokemonResponseDto {
       name: type.name,
     })),
     userCreated: pokemon.userCreated,
+  };
+}
+
+export function toUpstreamPokemonResponse(pokemon: UpstreamPokemon): PokemonResponseDto {
+  return {
+    id: null,
+    pokeapiId: pokemon.pokeapiId,
+    name: pokemon.name,
+    image: pokemon.image,
+    hp: pokemon.hp,
+    attack: pokemon.attack,
+    defense: pokemon.defense,
+    speed: pokemon.speed,
+    height: pokemon.height,
+    weight: pokemon.weight,
+    types: pokemon.types.map((type) => ({ id: null, name: type.name })),
+    userCreated: false,
   };
 }

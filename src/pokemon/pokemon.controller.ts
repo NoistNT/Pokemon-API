@@ -10,7 +10,7 @@ import {
   Post,
 } from '@nestjs/common';
 import { ZodValidationPipe } from '../lib/zod.pipe';
-import { objectIdSchema } from '../lib/validation';
+import { objectIdSchema, pokemonIdOrNameSchema } from '../lib/validation';
 import { CreatePokemonDto, createPokemonSchema } from './dto/create-pokemon.dto';
 import { UpdatePokemonDto, updatePokemonSchema } from './dto/update-pokemon.dto';
 import { PokemonService } from './pokemon.service';
@@ -35,6 +35,18 @@ export class PokemonController {
   @Get('name/:name')
   findByName(@Param('name') name: string) {
     return this.pokemonService.findByName(name);
+  }
+
+  @Get('upstream')
+  findAllUpstream() {
+    return this.pokemonService.findAllUpstream();
+  }
+
+  @Get('upstream/:idOrName')
+  findUpstream(
+    @Param('idOrName', new ZodValidationPipe(pokemonIdOrNameSchema)) idOrName: string,
+  ) {
+    return this.pokemonService.findUpstream(idOrName);
   }
 
   @Get(':id')

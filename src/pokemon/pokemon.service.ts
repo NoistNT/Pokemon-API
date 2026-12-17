@@ -13,11 +13,13 @@ import { Pokemon } from '../schemas/pokemon.schema';
 import { Type } from '../schemas/type.schema';
 import { CreatePokemonDto } from './dto/create-pokemon.dto';
 import { UpdatePokemonDto } from './dto/update-pokemon.dto';
+import { PokeApiClient } from '../pokeapi/pokeapi.client';
 import {
   PokemonRecord,
   PokemonResponseDto,
   PokemonTypeRecord,
   toPokemonResponse,
+  toUpstreamPokemonResponse,
 } from './pokemon.mapper';
 
 @Injectable()
@@ -25,6 +27,7 @@ export class PokemonService {
   constructor(
     @InjectModel('Pokemon') private readonly pokemonModel: Model<Pokemon>,
     @InjectModel('Type') private readonly typeModel: Model<Type>,
+    private readonly pokeApiClient: PokeApiClient,
   ) {}
 
   private assertObjectId(id: string): void {
@@ -169,6 +172,24 @@ export class PokemonService {
       return toPokemonResponse(updated as unknown as PokemonRecord);
     } catch (error) {
       return handleError(error, 'Failed to update Pokemon');
+    }
+  }
+
+  async findAllUpstream(): Promise<PokemonResponseDto[]> {
+    try {
+      const pokemon = await this.pokeApiClient.fetchPokemonList();
+      return pokemon.map(toUpstreamPokemonResponse);
+    } catch (error) {
+      return handleError(error, 'Failed to retrieve Pokemon from PokeAPI');
+    }
+  }
+
+  async findUpstream(idOrName: string): Promise<PokemonResponseDto> {
+    try {
+      const pokemon = await this.pokeApiClient.fetchPokemon(idOrName);
+      return toUpstreamPokemonResponse(pokemon);
+    } catch (error) {
+      return handleError(error, 'Failed to retrieve Pokemon from PokeAPI');
     }
   }
 
