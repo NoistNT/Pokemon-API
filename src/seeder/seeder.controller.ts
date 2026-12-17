@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { Controller, ForbiddenException, Headers, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import { RateLimit } from '../lib/rate-limit';
 import { SeedResponse } from './entities/seeder.entity';
 import { SeederService } from './seeder.service';
 
@@ -9,6 +10,7 @@ export class SeederController {
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
+  @RateLimit('seeder')
   async seed(@Headers('x-api-key') apiKey: string | undefined): Promise<SeedResponse> {
     const expectedKey = process.env.SEEDER_API_KEY;
     if (!expectedKey) {

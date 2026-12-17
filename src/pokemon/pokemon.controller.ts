@@ -10,6 +10,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { RateLimit } from '../lib/rate-limit';
 import { ZodValidationPipe } from '../lib/zod.pipe';
 import {
   objectIdSchema,
@@ -27,6 +28,7 @@ export class PokemonController {
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
+  @RateLimit('write')
   create(@Body(new ZodValidationPipe(createPokemonSchema)) createPokemonDto: CreatePokemonDto) {
     return this.pokemonService.create(createPokemonDto);
   }
@@ -42,11 +44,13 @@ export class PokemonController {
   }
 
   @Get('upstream')
+  @RateLimit('upstream')
   findAllUpstream(@Query(new ZodValidationPipe(paginationQuerySchema)) query: PaginationQuery) {
     return this.pokemonService.findAllUpstream(query);
   }
 
   @Get('upstream/:idOrName')
+  @RateLimit('upstream')
   findUpstream(@Param('idOrName', new ZodValidationPipe(pokemonIdOrNameSchema)) idOrName: string) {
     return this.pokemonService.findUpstream(idOrName);
   }
@@ -57,6 +61,7 @@ export class PokemonController {
   }
 
   @Patch(':id')
+  @RateLimit('write')
   update(
     @Param('id', new ZodValidationPipe(objectIdSchema)) id: string,
     @Body(new ZodValidationPipe(updatePokemonSchema)) updatePokemonDto: UpdatePokemonDto,
@@ -66,6 +71,7 @@ export class PokemonController {
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @RateLimit('write')
   async remove(@Param('id', new ZodValidationPipe(objectIdSchema)) id: string) {
     await this.pokemonService.remove(id);
   }
