@@ -1,0 +1,20 @@
+name: Keep Render awake
+
+on:
+  schedule:
+    # Render free web services spin down after 15 minutes without inbound traffic.
+    # 12:00-23:59 UTC is 09:00-20:59 Argentina time.
+    # Keeping one service awake for 12 hours/day uses at most ~372 of the
+    # workspace's 750 free instance hours/month, leaving quota for other services.
+    - cron: '*/5 12-23 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping production health endpoint
+        run: curl --fail --silent --show-error --max-time 90 https://pokeapi-7tx2.onrender.com/health

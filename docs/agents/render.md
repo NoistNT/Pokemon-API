@@ -11,6 +11,19 @@ This project deploys to Render as a Node web service (`pokeapi`).
 
 Keep the Render build command in sync with CI: install dependencies from the lockfile, then build. Render does not install dependencies automatically when a custom build command is set, and a cached `node_modules` can hide the missing install until a new dependency is added.
 
+- **Health check path:** `/health` (set on the Render service after the endpoint is deployed).
+- **Keep-awake workflow:** `.github/workflows/render-keep-awake.yml` pings `GET /health` every 5 minutes during 12:00–23:59 UTC.
+
+### Render free-tier limits and keep-awake
+
+Render documents these limits for free workspaces:
+
+- A free web service spins down after 15 minutes without inbound traffic; the next request takes about a minute to spin it back up.
+- Each workspace receives 750 free instance hours per calendar month, shared across its free web services. If the workspace exhausts them, Render suspends all free web services until the next month.
+- Free Render Postgres databases expire after 30 days; pings do not prevent that (this API stores data in MongoDB, not Render Postgres).
+
+The keep-awake workflow keeps the service active for a 12-hour daily window. That uses at most roughly 372 instance hours/month (leaving about half the workspace quota for other free services); outside the window the service spins down and cold-starts on the next request. A 5-minute schedule provides margin for GitHub Actions cron delays while staying below the 15-minute idle timeout.
+
 ## Render MCP access
 
 Render's official MCP server is `https://mcp.render.com/mcp`.

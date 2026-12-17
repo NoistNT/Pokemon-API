@@ -107,6 +107,13 @@ describe('Rate limiting', () => {
     expect((await req.post('/seeder', ip)).status).toBe(429);
   });
 
+  it('exempts GET /health from rate limiting', async () => {
+    const ip = '198.51.100.18';
+    for (let i = 0; i < 10; i += 1) {
+      expect((await req.get('/health', ip)).status).toBe(200);
+    }
+  });
+
   it('tracks distinct clients by their forwarded IP behind the proxy', async () => {
     const first = await req.post('/seeder', '198.51.100.14');
     expect(first.status).toBe(403);

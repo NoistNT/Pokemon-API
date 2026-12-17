@@ -1,4 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import { AppService } from './app.service';
 
 @Controller()
@@ -8,5 +9,11 @@ export class AppController {
   @Get()
   getServiceInfo() {
     return this.appService.getServiceInfo();
+  }
+
+  @Get('health')
+  @SkipThrottle()
+  getHealth() {
+    return { status: 'ok' };
   }
 }

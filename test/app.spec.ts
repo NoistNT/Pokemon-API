@@ -31,4 +31,10 @@ describe('App (smoke e2e)', () => {
       type: '/type',
     });
   });
+
+  it('GET /health returns ok', async () => {
+    const res = await request(app.getHttpServer()).get('/health').expect(200);
+
+    expect(res.body).toEqual({ status: 'ok' });
+  });
 });
