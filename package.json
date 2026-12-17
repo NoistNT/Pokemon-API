@@ -7,14 +7,15 @@
   "license": "UNLICENSED",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
+    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\" \"vitest.config.mts\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\" \"vitest.config.mts\"",
     "start": "node dist/main",
     "start:dev": "node --watch-path=src scripts/dev.mjs",
     "start:debug": "node --inspect --watch-path=src scripts/dev.mjs",
     "start:prod": "node dist/main",
     "lint": "oxlint src test",
     "lint:fix": "oxlint src test --fix",
-    "test": "vitest run --no-file-parallelism",
+    "test": "vitest run",
     "test:watch": "vitest"
   },
   "dependencies": {

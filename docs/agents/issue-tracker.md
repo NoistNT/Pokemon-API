@@ -18,6 +18,17 @@ Infer the repo from `git remote -v`; `gh` does this automatically when run insid
 
 File issues only into the user's own repo. Never file into `mattpocock/skills` (the repo these skills come from) unless the user owns it. In a fork, `gh` can default to the upstream parent, so before the first `gh issue create` of a session, check the target with `gh repo view --json nameWithOwner` and confirm it with the user if it is not their repo.
 
+## Shipping a PR
+
+`main` requires the `ci` status check and one code-owner review. When the user has explicitly asked to ship and CI is green, the repository owner merges with admin bypass:
+
+```bash
+gh pr checks <n> --watch --fail-fast
+gh pr merge <n> --merge --admin
+```
+
+If the user has not authorized shipping, leave the PR open for review.
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
