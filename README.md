@@ -77,7 +77,7 @@ See [`docs/api-contract.md`](docs/api-contract.md) for the full request/response
 
 - Node.js 26+
 - MongoDB (local or Atlas)
-- pnpm 12.29.0 (pinned via `packageManager` in `package.json`)
+- pnpm 12+ (CI installs the latest 12.x; no version pin)
 
 ### Installation
 
