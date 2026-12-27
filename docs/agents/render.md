@@ -35,7 +35,7 @@ Render's OAuth server does not support dynamic client registration, so OpenCode'
 Incompatible auth server: does not support dynamic client registration
 ```
 
-Use header-based API key authentication with OAuth disabled in `~/.config/opencode/opencode.json`:
+Use header-based API key authentication with OAuth disabled in this project's `opencode.json` (project-local so the Render MCP server is only loaded for Pokemon-API):
 
 ```json
 "render": {
